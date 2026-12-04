@@ -69,8 +69,8 @@ The runbook records this limit explicitly.
 | Publish `@link-assistant/hive-runners@0.11.31`                                   | Registry returns 404; normal release consumes pending Changesets                       | Unfinished; exact version needs live evidence           |
 | Configure trusted publishing for this repository and `release.yml`               | Requires npm package administration after first publish                                | Blocked                                                 |
 | Delete bootstrap secret and verify token-free publishing                         | Requires configured publisher and an authorized release                                | Blocked                                                 |
-| Preserve strict main release failure and credential-free PR checks               | Existing workflow and focused regression tests                                         | Verify on candidate                                     |
-| Provide a reviewable recovery procedure                                          | `docs/npm-bootstrap.md`, linked from README                                            | Drafted                                                 |
+| Preserve strict main release failure and credential-free PR checks               | Existing workflow and 51 passing focused regression tests                              | Verified locally; hosted CI pending                     |
+| Provide a reviewable recovery procedure                                          | `docs/npm-bootstrap.md`, linked from README                                            | Implemented                                             |
 
 ## Verification
 
@@ -82,3 +82,17 @@ version recovery. The log is preserved in `bootstrap-tests.log.gz`.
 Candidate revision checks and CI results are recorded in the PR description.
 No publication, merge, or deployment has been performed. The live release
 criteria remain unfinished until backed by registry and workflow evidence.
+
+## First candidate CI investigation
+
+Candidate `93d48fd0b2febac234a61cbba96e7cce0b921515` passed the local lint,
+formatting, duplication, required documentation, version and changeset guards,
+and all 51 focused tests. The hosted manual-version check passed.
+
+The [link check](https://github.com/link-assistant/hive-runners/actions/runs/47412919609/job/145320938844)
+found one error: the private repository Actions-secret settings URL in the
+runbook returned 404 to anonymous link checking. The job log is preserved in
+`links-47412919609.log.gz`; line 249 identifies the URL, lines 298–312 show the
+archive fallback's 502, and line 408 records the final exit 1. The correction
+uses the Settings navigation path instead of linking a private settings page.
+No link-check assertion or exclusion was changed.

@@ -16,9 +16,8 @@ two-factor authentication**. Granting access under **Organizations** alone does
 not grant package publication rights. See
 [npm's token instructions](https://docs.npmjs.com/creating-and-viewing-access-tokens/).
 
-Add the token as `NPM_TOKEN` in the repository's
-[Actions secrets](https://github.com/link-assistant/hive-runners/settings/secrets/actions),
-or use the CLI's hidden interactive prompt:
+Add the token as `NPM_TOKEN` in the repository's **Settings → Secrets and
+variables → Actions**, or use the CLI's hidden interactive prompt:
 
 ```sh
 gh secret set NPM_TOKEN --repo link-assistant/hive-runners
