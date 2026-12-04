@@ -15,8 +15,9 @@ release assertions and reporting operational blockers without claiming completio
    the candidate revision; review the full diff and push once for the batch.
 4. Collect every same-revision CI failure before any follow-up batch. Check run
    timestamps and SHAs, save non-passing logs, and record errors with line numbers.
-5. Address bot feedback and update the PR description. Keep the PR draft and the
-   operational criteria unfinished if npm access is unavailable.
+5. Address bot feedback, update the PR description, and mark the implementation
+   ready for review as requested. Keep operational criteria explicitly unfinished
+   if npm access is unavailable; do not merge or publish.
 
 ## Initial research (2026-12-04)
 
@@ -96,3 +97,38 @@ runbook returned 404 to anonymous link checking. The job log is preserved in
 archive fallback's 502, and line 408 records the final exit 1. The correction
 uses the Settings navigation path instead of linking a private settings page.
 No link-check assertion or exclusion was changed.
+
+## CI repair batch (2026-12-04)
+
+Both Security failures on the exact remote candidate `93d48fd` were collected
+before changing dependencies. The full logs are preserved as
+`security-47412919427.log.gz` and `security-47416817340.log.gz`. In the latter:
+
+- 3227: artifact transport's minimatch advisory fails its audit.
+- 3461–3482: the example's cross-spawn, minimatch and tar advisories fail its audit.
+- 5568–5572: the root's cross-spawn and minimatch advisories fail its audit.
+- 6009–6012: Pipeline Status correctly propagates the failed audit jobs.
+
+The second link failure, `links-47416817148.log.gz`, confirms the same private
+settings URL at line 249 and the final failure at line 398. The corresponding
+release checks passed; these failures are not npm credential-preflight failures.
+
+The batch updates all three npm lockfiles and the frozen Deno graph. All audits
+report zero advisories, including at the scheduled moderate threshold. The
+scoped tar 8 adapter preserves every inventoried archive consumer; its supported
+and unsupported contracts are recorded in the example's compatibility inventory.
+Existing assertions and audit severity policy remain intact.
+
+The finite chained-symlink regression fails against tar 7.5.22 and passes against
+the adapter using tar 8.1.2 (`tar-before.log.gz`, `desktop-compat.log.gz`). The
+compatibility probe covers actual Capacitor extraction, builder creation and
+extraction, node-gyp file and stream calls, binary bytes, filtering, completion,
+malformed input, upstream read errors and refusal of unsupported options. CI's
+existing desktop probe now includes this check; workflow path filters include
+both new scripts. Lockfile regression tests reject the known vulnerable ranges.
+
+Fresh registry and credential checks still show HTTP 404, an empty repository
+secret list and `npm whoami` returning `ENEEDAUTH`. The original issue's live npm
+bootstrap and trusted-publishing acceptance criteria remain blocked. A green PR
+cannot verify those operational criteria. Candidate checks and hosted results
+are recorded in the PR description after pushing this batch.
