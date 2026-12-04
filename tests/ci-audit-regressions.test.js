@@ -21,6 +21,60 @@ const roots = [
   '.github/actions/artifact-transport',
 ];
 
+// Exclusive upper bounds from the advisories that broke all three audit jobs.
+const vulnerableRanges = {
+  'cross-spawn': ['7.0.0', '7.1.0'],
+  minimatch: ['7.4.0', '11.0.8'],
+  glob: ['13.0.5', '14.0.6'],
+  tar: ['0.0.0', '8.0.2'],
+};
+const compareVersion = (left, right) => {
+  const a = left.split('.').map(Number);
+  const b = right.split('.').map(Number);
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+};
+function assertPatched(name, version, path) {
+  const range = vulnerableRanges[name];
+  if (range) {
+    assert.ok(
+      compareVersion(version, range[0]) < 0 ||
+        compareVersion(version, range[1]) >= 0,
+      `${path}: ${name}@${version} carries a known CI audit advisory`
+    );
+  }
+}
+
+describe('Patched dependency locks', () => {
+  for (const root of roots) {
+    it(`excludes the vulnerable archive, glob and spawn versions in ${root}`, () => {
+      const { packages } = JSON.parse(
+        readFileSync(`${root}/package-lock.json`, 'utf8')
+      );
+      for (const [path, dependency] of Object.entries(packages)) {
+        if (dependency.version) {
+          assertPatched(
+            dependency.name || path.split('node_modules/').at(-1),
+            dependency.version,
+            `${root}/${path}`
+          );
+        }
+      }
+    });
+  }
+
+  it('also patches the independent Deno dependency graph', () => {
+    const { npm } = JSON.parse(readFileSync('deno.lock', 'utf8'));
+    for (const key of Object.keys(npm)) {
+      const separator = key.lastIndexOf('@');
+      assertPatched(
+        key.slice(0, separator),
+        key.slice(separator + 1),
+        'deno.lock'
+      );
+    }
+  });
+});
+
 describe('CI audit regressions', () => {
   for (const root of roots) {
     it(`records a decision for every dependency install script in ${root}`, () => {

@@ -154,6 +154,9 @@ The release workflow uses [Changesets](https://github.com/changesets/changesets)
 > trusted publishing is configured on npmjs.com, the token becomes optional and
 > can be removed.
 
+See the [npm bootstrap runbook](docs/npm-bootstrap.md) for credential scope,
+release recovery, and verification of the switch to OIDC.
+
 #### Manual Releases
 
 Two manual release modes are available via GitHub Actions on `main`:

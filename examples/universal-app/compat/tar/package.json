@@ -1,0 +1,11 @@
+{
+  "name": "template-consumer-tar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reviewed tar 8 adapter for Capacitor, electron-builder and node-gyp",
+  "main": "index.cjs",
+  "license": "Unlicense",
+  "dependencies": {
+    "tar-modern": "npm:tar@8.1.2"
+  }
+}

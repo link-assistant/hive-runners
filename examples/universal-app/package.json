@@ -75,7 +75,17 @@
     "temp": {
       "rimraf": "file:../../compat/temp-rimraf"
     },
-    "minimatch@>=7 <11": "^11.0.4",
-    "glob@>=9 <=14.0.1": "^14.0.2"
+    "minimatch@>=7 <=11.0.7": "^11.0.10",
+    "glob@>=9 <=14.0.5": "^14.0.6",
+    "cross-spawn@>=7 <7.1.2": "^7.1.2",
+    "@capacitor/cli": {
+      "tar": "file:../../../compat/tar"
+    },
+    "app-builder-lib": {
+      "tar": "file:../../compat/tar"
+    },
+    "node-gyp": {
+      "tar": "file:../../compat/tar"
+    }
   }
 }

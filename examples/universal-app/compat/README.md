@@ -1,5 +1,30 @@
 # Desktop dependency compatibility
 
+## Archive adapter inventory
+
+The scoped `tar` override uses patched tar 8.1.2 instead of vulnerable tar 7.
+The native adapter in `tar/index.cjs` supports every call in the locked consumers:
+
+| Consumer                                        | Supported contract                                                                                   | Verification                                                                                                                    |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Capacitor templates and Swift package templates | Promise-based file extraction with `file` and `cwd`                                                  | The probe invokes Capacitor's actual `extractTemplate` and checks binary bytes.                                                 |
+| electron-builder archives and downloaded tools  | Promise-based creation (`file`, `cwd`, `portable`, `prefix`) and extraction (`file`, `cwd`, `strip`) | Gzip roundtrip with prefixed paths and stripped extraction.                                                                     |
+| node-gyp header downloads                       | File or Node writable extraction with `cwd`, `strip`, `filter`, `onwarn`                             | Both call shapes, filtered binary headers, backpressure, finish after disk writes, malformed archives and upstream read errors. |
+
+The stream adapter passes a bounded web stream to tar 8 and propagates completion
+and errors to the Node pipeline. Tar 8 owns parsing, decompression and filesystem
+security. There is no copied tar 7 parser. This is not a general tar 7 replacement:
+callbacks, synchronous calls, other exports and unreviewed options are unsupported
+and fail explicitly. `gzip` creation and strict extraction are also supported for
+the regression fixtures. No inventoried consumer behavior is missing or carried.
+Remove the adapter when all three consumers adopt tar 8 themselves; re-inventory
+call sites before upgrading them.
+
+`scripts/check-tar-compat.mjs` runs inside the existing desktop compatibility
+probe in CI. It uses finite local files and no downloads or native compilation.
+The three-entry chained-symlink fixture in `experiments/tar-symlink-probe.mjs`
+fails against the previous tar 7.5.22 and verifies tar 8 refuses the escaping link.
+
 Development and packaging use Node.js 24, as documented in CONTRIBUTING.md.
 The scoped overrides in `../package.json` retain electron-builder and
 electron-winstaller while removing their deprecated glob 7, inflight and

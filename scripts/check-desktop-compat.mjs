@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { URL } from 'node:url';
 import { promisify } from 'node:util';
+import './check-tar-compat.mjs';
 
 const require = createRequire(
   new URL('../examples/universal-app/package.json', import.meta.url)
