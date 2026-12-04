@@ -1,0 +1,84 @@
+# Issue #9 investigation and work plan
+
+Objective: complete every requirement of
+[issue #9](https://github.com/link-assistant/hive-runners/issues/9) in
+[PR #10](https://github.com/link-assistant/hive-runners/pull/10), preserving the
+release assertions and reporting operational blockers without claiming completion.
+
+## Plan
+
+1. Read the issue, required sub-issues, all three PR feedback types, repository
+   guidance, and recent related merged PRs. Inventory each acceptance criterion.
+2. Verify registry state, available credential metadata, failed release logs, and
+   the existing release implementation. Draft all justified changes together.
+3. Run focused existing bootstrap tests, formatting and documentation checks on
+   the candidate revision; review the full diff and push once for the batch.
+4. Collect every same-revision CI failure before any follow-up batch. Check run
+   timestamps and SHAs, save non-passing logs, and record errors with line numbers.
+5. Address bot feedback and update the PR description. Keep the PR draft and the
+   operational criteria unfinished if npm access is unavailable.
+
+## Initial research (2026-12-04)
+
+The issue has no comments or required sub-issues. PR #10 initially had no
+conversation comments, inline comments, or submitted reviews. PR #4 already
+implemented the bootstrap token path and the explicit main-branch preflight
+failure; PR #8 is the latest merged product change. `origin/main` is an ancestor
+of this branch.
+
+The failing run is
+[46062756549](https://github.com/link-assistant/hive-runners/actions/runs/46062756549),
+created at `2026-11-27T20:18:42Z` for
+`a0892ccfa84b7e4bb698d98c19c6e9a9ef74c84f`. Its full downloaded CLI log is preserved
+in `release-46062756549.log.gz`. Uncompressed line numbers:
+
+- 146: `NPM_TOKEN` is empty in the preflight environment.
+- 152 and 158: npm has no package; the error instructs the maintainer to add a
+  granular publish token with 2FA bypass, configure the publisher, and delete the
+  bootstrap secret.
+- 157: zero verified, one failed, zero unknown.
+- 159–160: refused credential, exit status 1.
+
+Fresh read-only observations:
+
+- `https://registry.npmjs.org/@link-assistant%2fhive-runners` returns HTTP 404 and
+  `{"error":"Not found"}`.
+- `gh secret list --repo link-assistant/hive-runners` returns an empty list.
+- Listing organization secret metadata returns HTTP 403 (requires organization
+  administration). The repository list alone cannot rule out inherited secrets.
+- `NPM_TOKEN`, `NODE_AUTH_TOKEN`, and the two Actions OIDC request variables are
+  unset in this environment. `npm whoami` returns `ENEEDAUTH`.
+- The npm token settings page returns HTTP 403 through the available browser;
+  there is no usable npm maintainer session for creating the credential.
+- GitHub repository administration is available. It cannot confer npm scope
+  ownership or create an npm token without npm authentication.
+
+The workflow already forwards the bootstrap token to preflight and both publish
+jobs, requests `id-token: write`, and skips publishing preflight on pull requests.
+No release code or acceptance assertion needs weakening. Pending Changesets mean
+that retrying the normal release is not guaranteed to publish `0.11.31` exactly.
+The runbook records this limit explicitly.
+
+## Acceptance inventory
+
+| Requirement                                                                      | Implementation / evidence                                                              | State                                                   |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Read all issue and PR feedback and required sub-issues                           | Separate paginated issue, sub-issue, conversation, inline comment and review API reads | Initial inventory complete; refresh before final report |
+| Create a granular token for `@link-assistant` with publish access and 2FA bypass | Requires an authenticated npm scope maintainer; no npm login is available              | Blocked                                                 |
+| Add `NPM_TOKEN` and recover the first release                                    | Existing workflow supports it; repository secret list is empty                         | Blocked on credential                                   |
+| Publish `@link-assistant/hive-runners@0.11.31`                                   | Registry returns 404; normal release consumes pending Changesets                       | Unfinished; exact version needs live evidence           |
+| Configure trusted publishing for this repository and `release.yml`               | Requires npm package administration after first publish                                | Blocked                                                 |
+| Delete bootstrap secret and verify token-free publishing                         | Requires configured publisher and an authorized release                                | Blocked                                                 |
+| Preserve strict main release failure and credential-free PR checks               | Existing workflow and focused regression tests                                         | Verify on candidate                                     |
+| Provide a reviewable recovery procedure                                          | `docs/npm-bootstrap.md`, linked from README                                            | Drafted                                                 |
+
+## Verification
+
+The focused existing bootstrap suite passed all 51 tests on Node 26.13.1 with
+no skips. It covers the missing-package refusal, token bootstrap fallback,
+expired-token rejection, OIDC precedence, publish-job token wiring, and release
+version recovery. The log is preserved in `bootstrap-tests.log.gz`.
+
+Candidate revision checks and CI results are recorded in the PR description.
+No publication, merge, or deployment has been performed. The live release
+criteria remain unfinished until backed by registry and workflow evidence.
