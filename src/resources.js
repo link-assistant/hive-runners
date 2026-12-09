@@ -41,7 +41,10 @@ export function sizing(pools) {
 export function jobOverhead(containerMode, platform) {
   // Budget for GitLab helpers and Kubernetes runner managers, and reserve
   // room for service containers. The admission limits also cover sidecars.
-  return platform === 'gitlab' || containerMode !== 'process'
+  // hostDocker job containers run beside the runner pod on the host daemon,
+  // so the pod request itself carries the job size.
+  return platform === 'gitlab' ||
+    !['process', 'hostDocker'].includes(containerMode)
     ? { cpuMillis: 300, memoryMiB: 448, diskMiB: 768, gpus: 0 }
     : { cpuMillis: 0, memoryMiB: 0, diskMiB: 0, gpus: 0 };
 }

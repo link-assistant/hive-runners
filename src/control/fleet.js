@@ -97,6 +97,7 @@ function machineLifecycle(store, config, { now, host, keys }) {
     requireValue(isIP(remote.ip) === 4, 'Waiting for provider IPv4');
     return {
       ip: remote.ip,
+      machine: machine.name,
       group:
         pool.platform === 'github' && !projectPool(pool)
           ? machine.name
