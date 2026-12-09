@@ -9,7 +9,9 @@ import {
   requireValue,
   slug,
 } from '../config.js';
+import { checkLabelOverlap, labelSettings } from '../labels.js';
 import { admissionPolicy } from './admission.js';
+import { admissionConfig } from './pooled.js';
 
 const token = /^[a-zA-Z0-9][a-zA-Z0-9._:/@-]{0,250}$/;
 const nodeName = /^[a-z0-9][a-z0-9.-]{0,62}$/;
@@ -200,6 +202,11 @@ function poolConfig(id, input, nodes) {
   const limits = object(pool.limits, `${id} per-worker limits`);
   const diskMiB = integer(limits.diskMiB, 64, 32768, 'workspace MiB');
   const memoryMiB = integer(limits.memoryMiB, 128, 65536, 'worker memory MiB');
+  const label = match(
+    pool.label,
+    /^(?!self-hosted$|linux$|windows$|macos$|x64$|arm64$)[a-z][a-z0-9-]{0,30}$/,
+    'dedicated local job label'
+  );
   return {
     id,
     platform,
@@ -209,11 +216,8 @@ function poolConfig(id, input, nodes) {
         ? httpsOrigin(pool.origin ?? 'https://gitlab.com', 'GitLab server')
         : 'https://github.com',
     tokenFile: match(pool.tokenFile, /^[^\0]+$/, 'administrator token file'),
-    label: match(
-      pool.label,
-      /^(?!self-hosted$|linux$|windows$|macos$|x64$|arm64$)[a-z][a-z0-9-]{0,30}$/,
-      'dedicated local job label'
-    ),
+    label,
+    ...labelSettings(pool, label),
     image:
       backend !== 'native'
         ? match(pool.image, imageDigest, 'worker image digest')
@@ -230,7 +234,7 @@ function poolConfig(id, input, nodes) {
   };
 }
 
-export function localConfig(input) {
+export function localConfig(input, env = process.env) {
   const config = object(input, 'local controller configuration');
   requireValue(
     config.version === 1,
@@ -248,10 +252,9 @@ export function localConfig(input) {
     ])
   );
   const pools = Object.fromEntries(
-    Object.entries(object(config.pools, 'local pools')).map(([id, spec]) => [
-      id,
-      poolConfig(id, spec, nodes),
-    ])
+    Object.entries(object(config.pools ?? config.pool, 'local pools')).map(
+      ([id, spec]) => [id, poolConfig(id, spec, nodes)]
+    )
   );
   requireValue(
     Object.keys(nodes).length > 0 &&
@@ -271,14 +274,20 @@ export function localConfig(input) {
     Object.keys(pools).length > 0 && Object.keys(pools).length <= 32,
     'Configure 1–32 local pools'
   );
-  const routes = Object.values(pools).map(
-    ({ platform, origin, scope, label }) =>
-      JSON.stringify([platform, origin, scope.toLowerCase(), label])
-  );
-  requireValue(
-    new Set(routes).size === routes.length,
-    'Local job labels must be unique within each private project'
-  );
+  // Jobs whose labels fit several pools go to the pool with the highest
+  // explicit priority; overlapping pools without priorities are ambiguous.
+  const routing = checkLabelOverlap(
+    Object.values(pools).map((pool) => ({
+      name: pool.id,
+      route: JSON.stringify([
+        pool.platform,
+        pool.origin,
+        pool.scope.toLowerCase(),
+      ]),
+      labels: pool.labels,
+      priority: pool.priority,
+    }))
+  ).map(({ name }) => name);
   const controller =
     Object.hasOwn(scopes, config.controllerScope) &&
     scopes[config.controllerScope];
@@ -319,6 +328,12 @@ export function localConfig(input) {
     scopes,
     nodes,
     pools,
+    routing,
+    admission: admissionConfig(config.admission, env, {
+      github: Object.values(pools).some(
+        ({ platform }) => platform === 'github'
+      ),
+    }),
   };
 }
 

@@ -1,0 +1,275 @@
+---
+# Build or reset a k3s cluster from inventory groups `server` (one host) and
+# `agents`. Every task converges, so running the playbook again changes nothing.
+- name: Prepare every k3s node
+  hosts: all
+  become: true
+  gather_facts: false
+  vars_files: [versions.yml]
+  vars:
+    hive_k3s_release: '{{ hive_k3s_version | default(k3s_version) }}'
+    hive_k3s_checksum: '{{ (hive_k3s_sha | default(k3s_sha))[hive_arch] }}'
+  tasks:
+    - name: Gather host architecture
+      tags: [deploy]
+      ansible.builtin.setup:
+        gather_subset: ['!all', hardware]
+    - name: Install host packages
+      tags: [deploy]
+      ansible.builtin.apt:
+        name: "{{ ['ca-certificates', 'conntrack', 'iptables'] + (['docker.io'] if hive_container_mode == 'hostDocker' else []) }}"
+        update_cache: true
+        cache_valid_time: 3600
+    - name: Prepare the host Docker daemon for hostDocker runners
+      tags: [deploy]
+      when: hive_container_mode == 'hostDocker'
+      block:
+        - name: Start Docker
+          ansible.builtin.service:
+            name: docker
+            state: started
+            enabled: true
+        - name: Read the Docker group ID
+          ansible.builtin.command:
+            argv: [getent, group, docker]
+          register: hive_docker_group
+          changed_when: false
+        - name: Require the Docker group ID the runner pods join
+          ansible.builtin.assert:
+            that:
+              - (hive_docker_group.stdout.split(':')[2] | int) == (hive_docker_gid | int)
+            fail_msg: >-
+              The docker group on {{ inventory_hostname }} has ID {{ hive_docker_group.stdout.split(':')[2] }};
+              set dockerGid {{ hive_docker_group.stdout.split(':')[2] }} on the pool or align the group IDs
+        - name: Create the job workspace root owned by the runner user
+          ansible.builtin.file:
+            path: '{{ hive_work_root }}'
+            state: directory
+            owner: '1001'
+            group: '1001'
+            mode: '0755'
+    - name: Read host capacity and free disk space
+      tags: [deploy]
+      ansible.builtin.shell: |
+        set -euo pipefail
+        nproc
+        awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo
+        mkdir -p /var/lib/rancher
+        df -Pm /var/lib/rancher | awk 'NR == 2 {print $4}'
+      args:
+        executable: /bin/bash
+      register: hive_hardware
+      changed_when: false
+    - name: Require CPU, memory and free disk for the pool on every node
+      tags: [deploy]
+      ansible.builtin.assert:
+        that:
+          - hive_hardware.stdout_lines | length == 3
+          - (hive_hardware.stdout_lines[0] | int) * 1000 >= hive_minimum.cpuMillis | int
+          - hive_hardware.stdout_lines[1] | int >= hive_minimum.memoryMiB | int
+          - hive_hardware.stdout_lines[2] | int >= hive_minimum.diskMiB | int
+        fail_msg: 'k3s node {{ inventory_hostname }} has insufficient CPU, RAM or free disk'
+    - name: Install the pinned k3s binary
+      tags: [deploy]
+      ansible.builtin.get_url:
+        url: "https://github.com/k3s-io/k3s/releases/download/{{ hive_k3s_release | urlencode }}/k3s{{ '' if hive_arch == 'amd64' else '-' ~ hive_arch }}"
+        dest: /usr/local/bin/k3s
+        checksum: 'sha256:{{ hive_k3s_checksum }}'
+        mode: '0755'
+      register: hive_k3s_binary
+    - name: Create the k3s configuration directory
+      tags: [deploy]
+      ansible.builtin.file:
+        path: /etc/rancher/k3s
+        state: directory
+        mode: '0700'
+    - name: Remove k3s from a node
+      tags: [never, reset]
+      ansible.builtin.shell: |
+        set -uo pipefail
+        systemctl disable --now k3s.service k3s-agent.service 2>/dev/null
+        pgrep -f '/var/lib/rancher/k3s/data/[^/]+/bin/containerd-shim' | xargs -r kill -9
+        awk '$2 ~ "^/(run/k3s|var/lib/kubelet|var/lib/rancher/k3s)" {print $2}' /proc/self/mounts |
+          sort -r | xargs -r -n 1 umount -l
+        for link in cni0 flannel.1 flannel-v6.1; do ip link delete "$link" 2>/dev/null; done
+        rm -rf /etc/rancher/k3s /var/lib/rancher/k3s /var/lib/kubelet /run/k3s \
+          /etc/systemd/system/k3s.service /etc/systemd/system/k3s-agent.service \
+          /etc/systemd/system/k3s-agent.service.env /usr/local/bin/k3s
+        systemctl daemon-reload
+      args:
+        executable: /bin/bash
+        removes: /usr/local/bin/k3s
+
+- name: Run the k3s server
+  hosts: server
+  become: true
+  gather_facts: false
+  vars_files: [versions.yml]
+  tags: [deploy]
+  tasks:
+    - name: Write the scheduler profiles for MostAllocated packing
+      when: hive_scheduler_config is defined
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/scheduler.yaml
+        content: '{{ hive_scheduler_config | to_nice_yaml }}'
+        mode: '0600'
+      register: hive_scheduler_file
+    - name: Write the k3s server configuration
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/config.yaml
+        mode: '0600'
+        content: |
+          {{ {'node-name': inventory_hostname,
+              'write-kubeconfig-mode': '0600',
+              'disable': ['traefik', 'servicelb'],
+              'tls-san': [ansible_host | default(inventory_hostname)]}
+             | combine({'kube-scheduler-arg': ['config=/etc/rancher/k3s/scheduler.yaml']}
+                       if hive_scheduler_config is defined else {})
+             | to_nice_yaml }}
+      register: hive_server_config
+    - name: Install the k3s server unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/k3s.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Lightweight Kubernetes server for hive-runners
+          Wants=network-online.target
+          After=network-online.target
+          [Service]
+          Type=notify
+          ExecStartPre=-/sbin/modprobe br_netfilter
+          ExecStartPre=-/sbin/modprobe overlay
+          ExecStart=/usr/local/bin/k3s server
+          KillMode=process
+          Delegate=yes
+          LimitNOFILE=1048576
+          LimitNPROC=infinity
+          LimitCORE=infinity
+          TasksMax=infinity
+          TimeoutStartSec=0
+          Restart=always
+          RestartSec=5s
+          [Install]
+          WantedBy=multi-user.target
+      register: hive_server_unit
+    - name: Start the k3s server; KillMode=process keeps running pods alive on restart
+      ansible.builtin.systemd:
+        name: k3s.service
+        daemon_reload: '{{ hive_server_unit.changed }}'
+        enabled: true
+        state: >-
+          {{ 'restarted' if (hive_server_unit.changed or hive_server_config.changed
+             or hive_k3s_binary.changed or (hive_scheduler_file.changed | default(false)))
+             else 'started' }}
+    - name: Wait for the agent join token
+      ansible.builtin.wait_for:
+        path: /var/lib/rancher/k3s/server/node-token
+        timeout: 300
+    - name: Read the agent join token
+      no_log: true
+      ansible.builtin.slurp:
+        src: /var/lib/rancher/k3s/server/node-token
+      register: hive_k3s_token
+
+- name: Join the k3s agents
+  hosts: agents
+  become: true
+  gather_facts: false
+  vars_files: [versions.yml]
+  tags: [deploy]
+  vars:
+    hive_k3s_server: "{{ groups['server'] | first }}"
+  tasks:
+    - name: Write the k3s agent configuration
+      ansible.builtin.copy:
+        dest: /etc/rancher/k3s/config.yaml
+        mode: '0600'
+        content: |
+          {{ {'node-name': inventory_hostname,
+              'server': 'https://' ~ (hostvars[hive_k3s_server].ansible_host | default(hive_k3s_server)) ~ ':6443'}
+             | to_nice_yaml }}
+      register: hive_agent_config
+    - name: Store the join token readable by root only
+      no_log: true
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/k3s-agent.service.env
+        mode: '0600'
+        content: "K3S_TOKEN={{ hostvars[hive_k3s_server].hive_k3s_token.content | b64decode | trim }}\n"
+      register: hive_agent_token
+    - name: Install the k3s agent unit
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/k3s-agent.service
+        mode: '0644'
+        content: |
+          [Unit]
+          Description=Lightweight Kubernetes agent for hive-runners
+          Wants=network-online.target
+          After=network-online.target
+          [Service]
+          Type=notify
+          EnvironmentFile=/etc/systemd/system/k3s-agent.service.env
+          ExecStartPre=-/sbin/modprobe br_netfilter
+          ExecStartPre=-/sbin/modprobe overlay
+          ExecStart=/usr/local/bin/k3s agent
+          KillMode=process
+          Delegate=yes
+          LimitNOFILE=1048576
+          LimitNPROC=infinity
+          LimitCORE=infinity
+          TasksMax=infinity
+          TimeoutStartSec=0
+          Restart=always
+          RestartSec=5s
+          [Install]
+          WantedBy=multi-user.target
+      register: hive_agent_unit
+    - name: Start the k3s agent
+      ansible.builtin.systemd:
+        name: k3s-agent.service
+        daemon_reload: '{{ hive_agent_unit.changed }}'
+        enabled: true
+        state: >-
+          {{ 'restarted' if (hive_agent_unit.changed or hive_agent_config.changed
+             or hive_agent_token.changed or hive_k3s_binary.changed) else 'started' }}
+
+- name: Hand the cluster to the runner administrator
+  hosts: server
+  become: true
+  gather_facts: false
+  vars_files: [versions.yml]
+  tags: [deploy]
+  tasks:
+    - name: Create the cluster administrator account
+      ansible.builtin.user:
+        name: '{{ hive_user }}'
+        create_home: true
+        shell: /bin/bash
+        password_lock: true
+    - name: Create the administrator kubeconfig directory
+      ansible.builtin.file:
+        path: '{{ hive_home }}/.kube'
+        state: directory
+        owner: '{{ hive_user }}'
+        mode: '0700'
+    - name: Copy the cluster kubeconfig for Helm and kubectl
+      ansible.builtin.copy:
+        src: /etc/rancher/k3s/k3s.yaml
+        remote_src: true
+        dest: '{{ hive_home }}/.kube/config'
+        owner: '{{ hive_user }}'
+        mode: '0600'
+    - name: Wait until every inventory node is Ready
+      ansible.builtin.command:
+        argv: [/usr/local/bin/k3s, kubectl, get, nodes, -o, json]
+      register: hive_k3s_nodes
+      changed_when: false
+      until: >-
+        hive_k3s_nodes.rc == 0 and
+        ((hive_k3s_nodes.stdout | from_json)['items']
+          | selectattr('metadata.name', 'in', groups['all'])
+          | map(attribute='status.conditions') | map('selectattr', 'type', 'equalto', 'Ready')
+          | map('map', attribute='status') | map('first') | select('equalto', 'True') | list | length)
+        == (groups['all'] | length)
+      retries: 60
+      delay: 5

@@ -1,0 +1,48 @@
+(
+  version 1
+  prefix "example"
+  cluster (
+    kind "k3s"
+    server "node-1"
+    agents (
+      "node-2"
+      "node-3"
+      "node-4"
+    )
+    scheduler "mostAllocated"
+  )
+  pools (
+    ci (
+      scope "your-org"
+      selectedRepositories (
+        "private-repo"
+      )
+      cpus 6
+      memoryMiB 12288
+      diskMiB 102400
+      containerMode "hostDocker"
+      packing "mostAllocated"
+      labels (
+        "linux-docker"
+      )
+      classes (
+        light (
+          cpuMillis 1000
+          memoryMiB 2048
+          min 2
+          priority 10
+        )
+        heavy (
+          cpuMillis 2000
+          memoryMiB 6144
+          cpuLimit 4000
+          priority 100
+          labels (
+            "linux-docker"
+            "heavy"
+          )
+        )
+      )
+    )
+  )
+)

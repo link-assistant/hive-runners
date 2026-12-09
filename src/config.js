@@ -1,5 +1,8 @@
 import { isIP } from 'node:net';
 import { URL } from 'node:url';
+import { classSettings } from './classes.js';
+import { clusterConfig } from './cluster.js';
+import { checkLabelOverlap, labelSettings } from './labels.js';
 import { readData, parseNotation } from './notation.js';
 import { fits, jobOverhead, sizing } from './resources.js';
 import { integer, requireValue } from './validation.js';
@@ -143,6 +146,19 @@ function spareTarget(value, isProject, provider) {
   };
 }
 
+function dockerGroup(pool) {
+  return pool.containerMode === 'hostDocker'
+    ? {
+        dockerGid: integer(
+          pool.dockerGid ?? 999,
+          1,
+          65535,
+          'host docker group ID'
+        ),
+      }
+    : {};
+}
+
 function clusterSettings(pool, platform, capacity) {
   const cluster = {
     cpus: integer(pool.cpus ?? 4, 2, 64, 'Minikube CPUs'),
@@ -155,7 +171,7 @@ function clusterSettings(pool, platform, capacity) {
     containerMode: match(
       pool.containerMode ??
         (platform === 'gitlab' ? 'kubernetes-novolume' : 'process'),
-      /^(process|kubernetes-novolume|dind)$/,
+      /^(process|kubernetes-novolume|dind|hostDocker)$/,
       'runner container mode'
     ),
     diskMiB: integer(pool.diskMiB ?? 24576, 8192, 4194304, 'cluster disk'),
@@ -164,6 +180,7 @@ function clusterSettings(pool, platform, capacity) {
       /^(machine|job)$/,
       'isolation mode'
     ),
+    ...dockerGroup(pool),
     runnerImage: match(
       pool.runnerImage ??
         (platform === 'gitlab'
@@ -173,6 +190,10 @@ function clusterSettings(pool, platform, capacity) {
       'runner image'
     ),
   };
+  requireValue(
+    platform !== 'gitlab' || cluster.containerMode !== 'hostDocker',
+    'GitLab pools cannot use the host Docker daemon'
+  );
   requireValue(
     (platform !== 'gitlab' || cluster.containerMode !== 'process') &&
       (cluster.isolation !== 'job' ||
@@ -197,7 +218,7 @@ function jobSettings(resources, cluster, platform, capacity) {
   };
   const job = object(resources ?? {}, 'job resources');
   requireValue(
-    !job.gpus || cluster.containerMode !== 'dind',
+    !job.gpus || !['dind', 'hostDocker'].includes(cluster.containerMode),
     'GPU pools require process or unprivileged Kubernetes jobs'
   );
   return {
@@ -402,7 +423,41 @@ function poolScaling(pool, isProject, platform, providers) {
   };
 }
 
-function poolConfig(value, name, providers) {
+function nodeSupply(cluster, settings) {
+  return Array.from({ length: cluster.nodes }, () => ({
+    cpuMillis: settings.cpus * 1000,
+    memoryMiB: settings.memoryMiB,
+    diskMiB: settings.diskMiB,
+  }));
+}
+
+function checkPlacement(pool, cluster) {
+  const k3s = cluster.kind === 'k3s';
+  requireValue(
+    pool.packing !== 'mostAllocated' || cluster.scheduler === 'mostAllocated',
+    'packing mostAllocated needs a k3s cluster with (scheduler mostAllocated)'
+  );
+  requireValue(
+    !k3s || (pool.platform === 'github' && !pool.job.gpus),
+    'A k3s cluster runs ARC scale sets without GPUs; use Minikube for GitLab and GPU pools'
+  );
+  requireValue(
+    !k3s || (pool.provider === null && pool.spareHost === undefined),
+    'Pools on a k3s cluster run on the inventory nodes, not on cloud or spare machines'
+  );
+  requireValue(
+    pool.containerMode !== 'hostDocker' || k3s,
+    'hostDocker needs a k3s cluster whose nodes run Docker; Minikube nodes are containers themselves'
+  );
+  requireValue(
+    pool.platform === 'gitlab' ||
+      !needsScaleSetLabels(pool) ||
+      versionAtLeast(pool.arcVersion, [0, 14, 0]),
+    'Extra runner labels and hostLabel need ARC chart 0.14.0 or newer (scaleSetLabels)'
+  );
+}
+
+function poolConfig(value, name, providers, cluster) {
   match(name, slug, 'pool name');
   const pool = object(value, name);
   const routing = poolRouting(pool);
@@ -410,18 +465,33 @@ function poolConfig(value, name, providers) {
   const isProject = projectPool(routing);
   const scaling = poolScaling(pool, isProject, platform, providers);
   const { provider, capacity } = scaling;
+  const label = match(pool.label ?? name, slug, 'runner label');
+  const k3s = cluster.kind === 'k3s';
   const settings = {
     ...routing,
     ...scaling,
-    label: match(pool.label ?? name, slug, 'runner label'),
-    profile:
-      pool.isolation === 'job' || platform === 'gitlab'
+    label,
+    ...labelSettings(pool, label),
+    profile: k3s
+      ? 'k3s'
+      : pool.isolation === 'job' || platform === 'gitlab'
         ? `hive-${name}`
         : 'minikube',
     ...poolCredentials(pool, platform),
     ...clusterSettings(pool, platform, capacity),
     ...spareSettings(pool, isProject, provider),
   };
+  Object.assign(
+    settings,
+    classSettings(pool, {
+      pool: label,
+      platform,
+      containerMode: settings.containerMode,
+      nodes: nodeSupply(cluster, settings),
+      labels: settings.labels,
+    })
+  );
+  checkPlacement(settings, cluster);
   const supply =
     (provider && providers[provider].hardware) || settings.spareHost?.hardware;
   requireValue(
@@ -449,6 +519,14 @@ function accountConfig(value, name, pools) {
   requireValue(
     pools[pool].containerMode !== 'dind',
     'Paid pools cannot use privileged Docker-in-Docker'
+  );
+  requireValue(
+    pools[pool].containerMode !== 'hostDocker',
+    'Paid and seller pools cannot use the host Docker daemon; hostDocker is for private single-tenant pools'
+  );
+  requireValue(
+    !pools[pool].classes,
+    'Paid pools sell one job size; runner classes are for private pools'
   );
   requireValue(
     Array.isArray(account.upstreams ?? []),
@@ -506,16 +584,23 @@ function validateFleet(pools, providers) {
       `Reserved machines exceed the cap for ${name}`
     );
   }
-  const routes = Object.values(pools).flatMap((pool) =>
-    poolRepositories(pool).map(
-      (repository) =>
-        `${pool.platform}/${pool.gitlabUrl ?? ''}/${repository.toLowerCase()}/${pool.label}`
+  const entries = Object.values(pools).flatMap((pool) =>
+    poolRepositories(pool).flatMap((repository) =>
+      scaleSetsOf(pool).map((set) => ({
+        name: set.name,
+        route: `${pool.platform}/${pool.gitlabUrl ?? ''}/${repository.toLowerCase()}`,
+        primary: set.primary,
+        labels: set.labels,
+        priority: set.priority,
+      }))
     )
   );
+  const routes = entries.map(({ route, primary }) => `${route}/${primary}`);
   requireValue(
     new Set(routes).size === routes.length,
     'The same repository and runner label cannot belong to multiple pools'
   );
+  checkLabelOverlap(entries);
   const gitlabRunners = Object.values(pools)
     .filter(({ platform }) => platform === 'gitlab')
     .map(({ gitlabUrl, gitlabRunnerId }) => `${gitlabUrl}/${gitlabRunnerId}`);
@@ -523,6 +608,43 @@ function validateFleet(pools, providers) {
     new Set(gitlabRunners).size === gitlabRunners.length,
     'Each GitLab pool needs its own runner ID'
   );
+}
+
+/** The runner label sets a pool registers: one per class or one per pool. */
+function needsScaleSetLabels(pool) {
+  return scaleSetsOf(pool).some(
+    (set) => set.labels.length > 1 || set.hostLabel
+  );
+}
+
+function versionAtLeast(value, minimum) {
+  const parts = value.replace(/^v/, '').split(/[.-]/).slice(0, 3).map(Number);
+  for (const [index, part] of minimum.entries()) {
+    if (parts[index] !== part) {
+      return parts[index] > part;
+    }
+  }
+  return true;
+}
+
+export function scaleSetsOf(pool) {
+  return pool.classes
+    ? Object.values(pool.classes).map((runnerClass) => ({
+        name: runnerClass.scaleSet,
+        primary: runnerClass.scaleSet,
+        labels: runnerClass.labels,
+        hostLabel: runnerClass.hostLabel,
+        priority: runnerClass.priority,
+      }))
+    : [
+        {
+          name: pool.label,
+          primary: pool.label,
+          labels: pool.labels,
+          hostLabel: pool.hostLabel,
+          priority: pool.priority,
+        },
+      ];
 }
 
 function validateSpareHosts(pools, paidPools) {
@@ -577,7 +699,14 @@ export function validateConfig(input) {
   object(input, 'configuration');
   requireValue(input.version === 1, 'Configuration version must be 1');
   const providers = table(input.providers, providerConfig);
-  const pools = table(input.pools, poolConfig, providers);
+  const cluster = clusterConfig(input.cluster);
+  const pools = table(input.pools, poolConfig, providers, cluster);
+  requireValue(
+    cluster.kind !== 'k3s' ||
+      (Object.keys(pools).length === 1 &&
+        Object.values(pools)[0].maxMachines === 1),
+    'A k3s cluster serves one pool with maxMachines 1; use runner classes for different job sizes'
+  );
   const accounts = table(input.accounts, accountConfig, pools);
   const paidPools = Object.values(accounts).map(({ pool }) => pool);
   requireValue(
@@ -591,7 +720,14 @@ export function validateConfig(input) {
     /^[a-z][a-z0-9-]{0,11}$/,
     'fleet prefix'
   );
-  return { version: 1, prefix, providers, pools, accounts };
+  return {
+    version: 1,
+    prefix,
+    providers,
+    ...(cluster.kind === 'k3s' ? { cluster } : {}),
+    pools,
+    accounts,
+  };
 }
 
 export async function loadConfig(path) {

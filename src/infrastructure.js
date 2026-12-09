@@ -2,7 +2,9 @@ import { URL } from 'node:url';
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { join, resolve } from 'node:path';
-import { runnerHost, arcValues } from './arc.js';
+import { arcScaleSets, runnerHost } from './arc.js';
+import { clusterNodes } from './cluster.js';
+import { k3sCluster } from './k3s.js';
 import { gitlabValues } from './gitlab.js';
 import {
   hardware,
@@ -48,7 +50,35 @@ export function capacityPlan(input, names) {
   return Object.fromEntries(
     Object.entries(pools).map(([name, pool]) => [
       name,
-      { job: pool.job, runnersPerMachine: pool.capacity, ...sizing([pool]) },
+      {
+        job: pool.job,
+        runnersPerMachine: pool.capacity,
+        ...sizing([pool]),
+        ...(pool.classes ? { classes: classPlan(pool) } : {}),
+      },
+    ])
+  );
+}
+
+/** Per-class runner limits; `autoMax` is what the node allocatable fits. */
+function classPlan(pool) {
+  return Object.fromEntries(
+    Object.entries(pool.classes).map(([name, runnerClass]) => [
+      name,
+      {
+        scaleSet: runnerClass.scaleSet,
+        labels: runnerClass.labels,
+        request: {
+          cpuMillis: runnerClass.cpuMillis,
+          memoryMiB: runnerClass.memoryMiB,
+          diskMiB: runnerClass.diskMiB,
+        },
+        cpuLimit: runnerClass.cpuLimit ?? null,
+        min: runnerClass.min,
+        max: runnerClass.max,
+        autoMax: runnerClass.autoMax,
+        priority: runnerClass.priority,
+      },
     ])
   );
 }
@@ -189,6 +219,8 @@ export async function renderInfrastructure(input, directory) {
           'runner-network.yml',
           'kubernetes-jobs.yml',
           'pool-policy.yml',
+          'retired-scale-sets.j2',
+          'k3s.yml',
         ].map(async (name) => [
           name,
           await readFile(
@@ -202,7 +234,14 @@ export async function renderInfrastructure(input, directory) {
       Object.fromEntries(
         Object.entries(config.pools)
           .filter(([, pool]) => pool.platform === 'github')
-          .map(([key, pool]) => [key, arcValues(pool, undefined)])
+          .map(([key, pool]) => [
+            key,
+            Object.fromEntries(
+              arcScaleSets(pool, undefined, false, {
+                nodes: clusterNodes(config.cluster ?? { kind: 'minikube' }),
+              }).map(({ release, values }) => [release, values])
+            ),
+          ])
       )
     ),
     'gitlab-values.json': format(
@@ -231,6 +270,7 @@ export async function deploy(
     fetcher,
     run = runProcess,
     host,
+    cluster,
   } = {}
 ) {
   const config = validateConfig(input);
@@ -265,6 +305,12 @@ export async function deploy(
     );
   }
   const applyHost = host ?? runnerHost({ env, run, fetcher });
+  if (config.cluster) {
+    return deployCluster(config, machines, {
+      applyHost,
+      buildCluster: cluster ?? k3sCluster({ env, run }),
+    });
+  }
   const paid = new Set(Object.values(config.accounts).map(({ pool }) => pool));
   const entries = Object.entries(machines);
   requireValue(entries.length > 0, 'Inventory is empty');
@@ -294,6 +340,7 @@ export async function deploy(
     integer(counts.get(name), 1, pool.maxMachines, 'machines per pool');
     return {
       pool,
+      machine,
       ip,
       user,
       knownHosts,
@@ -338,4 +385,47 @@ export async function deploy(
     await applyHost(pool, machine);
   }
   return targets.length;
+}
+
+/**
+ * Build the k3s cluster over every inventory node, then install ARC once on
+ * the server; its scale sets schedule runner pods across all nodes.
+ */
+async function deployCluster(config, machines, { applyHost, buildCluster }) {
+  const [name, pool] = Object.entries(config.pools)[0];
+  const nodes = clusterNodes(config.cluster);
+  const entries = Object.entries(machines);
+  requireValue(
+    entries.length === nodes.length &&
+      entries.every(
+        ([machine, metadata]) =>
+          nodes.includes(machine) && metadata.pool === name
+      ),
+    `The inventory must list exactly the k3s nodes ${nodes.join(', ')} for pool ${name}`
+  );
+  for (const [machine, { ip, knownHosts }] of entries) {
+    requireValue(
+      typeof ip === 'string' &&
+        (isIP(ip) || /^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/.test(ip)),
+      `Invalid SSH host for ${machine}`
+    );
+    requireValue(
+      !knownHosts || typeof knownHosts === 'string',
+      'Invalid SSH known-hosts data'
+    );
+  }
+  await buildCluster(config.cluster, pool, machines);
+  const server = machines[config.cluster.server];
+  await applyHost(pool, {
+    ip: server.ip,
+    user: server.user,
+    knownHosts: server.knownHosts,
+    machine: config.cluster.server,
+    nodes,
+    group:
+      pool.platform === 'github' && !projectPool(pool)
+        ? config.cluster.server
+        : undefined,
+  });
+  return nodes.length;
 }

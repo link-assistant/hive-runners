@@ -1,0 +1,34 @@
+---
+# Exercise the k3s.yml "every inventory node is Ready" expression:
+#   /tmp/ansible-venv/bin/ansible-playbook -i experiments/k3s-ready/inventory.ini -c local experiments/k3s-ready/playbook.yml
+- name: Count Ready inventory nodes in fake kubectl output
+  hosts: server
+  gather_facts: false
+  vars:
+    ready: { type: Ready, status: 'True' }
+    not_ready: { type: Ready, status: 'False' }
+    nodes:
+      - { metadata: { name: node-1 }, status: { conditions: ['{{ ready }}'] } }
+      - {
+          metadata: { name: node-2 },
+          status:
+            {
+              conditions:
+                [{ type: MemoryPressure, status: 'False' }, '{{ not_ready }}'],
+            },
+        }
+      - {
+          metadata: { name: stranger },
+          status: { conditions: ['{{ ready }}'] },
+        }
+    count: >-
+      {{ nodes
+        | selectattr('metadata.name', 'in', groups['all'])
+        | map(attribute='status.conditions') | map('selectattr', 'type', 'equalto', 'Ready')
+        | map('map', attribute='status') | map('first') | select('equalto', 'True') | list | length }}
+  tasks:
+    - name: Only node-1 of the two inventory nodes is Ready
+      ansible.builtin.assert:
+        that:
+          - count | int == 1
+          - groups['all'] | length == 2

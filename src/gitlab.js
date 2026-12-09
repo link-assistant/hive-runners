@@ -11,6 +11,7 @@ import {
   secret,
 } from './config.js';
 import { HttpError, httpClient } from './http.js';
+import { sameLabels } from './labels.js';
 import { k8sResources } from './resources.js';
 
 export function gitlabClient(origin, token, fetcher, signal) {
@@ -50,8 +51,12 @@ export function gitlabClient(origin, token, fetcher, signal) {
     }
     throw new Error('GitLab pagination limit reached');
   }
-  const runnerPolicy = (label) => ({
-    tag_list: [match(label, /^[a-z][a-z0-9-]{0,30}$/, 'runner tag')],
+  const runnerPolicy = (labels) => ({
+    tag_list: [labels]
+      .flat()
+      .map((label) =>
+        match(label, /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/, 'runner tag')
+      ),
     run_untagged: false,
   });
   return {
@@ -88,7 +93,12 @@ export function gitlabClient(origin, token, fetcher, signal) {
       }
       return runner;
     },
-    async createRunner(scope, type, label, name = `Hive Runners ${label}`) {
+    async createRunner(
+      scope,
+      type,
+      label,
+      name = `Hive Runners ${[label].flat()[0]}`
+    ) {
       const target = await privateScope(scope, type);
       return api('/user/runners', {
         method: 'POST',
@@ -175,8 +185,7 @@ export async function gitlabRunnerAuth(pool, { env, fetcher }, target) {
       runner.runner_type === `${pool.gitlabScopeType}_type` &&
       runner.run_untagged === false &&
       runner.paused === false &&
-      runner.tag_list?.length === 1 &&
-      runner.tag_list[0] === pool.label,
+      sameLabels(runner.tag_list, pool.labels ?? [pool.label]),
     'GitLab runner must be enabled, scoped to the pool, and accept only its configured tag'
   );
   await validateRunnerScope(client, pool, scope, runner);

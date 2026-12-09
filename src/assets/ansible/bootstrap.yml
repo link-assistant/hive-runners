@@ -20,7 +20,23 @@
     create_home: true
     shell: /bin/bash
     password_lock: true
+- name: Install the cluster kubectl wrapper
+  ansible.builtin.copy:
+    dest: /usr/local/bin/hive-kubectl
+    mode: '0755'
+    content: |
+      #!/bin/sh
+      # hive-kubectl PROFILE ARGS... runs kubectl against a Minikube profile or,
+      # for the profile k3s, against the k3s cluster this host serves.
+      set -eu
+      profile="$1"
+      shift
+      if [ "$profile" = k3s ]; then
+        exec /usr/local/bin/k3s kubectl "$@"
+      fi
+      exec /usr/local/bin/minikube -p "$profile" kubectl -- "$@"
 - name: Install Minikube
+  when: hive_cluster | default('minikube') != 'k3s'
   ansible.builtin.get_url:
     url: 'https://github.com/kubernetes/minikube/releases/download/{{ minikube_version }}/minikube-linux-{{ hive_arch }}'
     dest: /usr/local/bin/minikube
@@ -76,7 +92,14 @@
           - hive_gpu_devices.stdout_lines | length >= hive_gpu_count | int
           - "'nvidia' in (hive_runtime.stdout | from_json)"
         fail_msg: Install a supported NVIDIA driver and configure the NVIDIA Container Toolkit for Docker
+- name: Require the k3s cluster this host serves
+  when: hive_cluster | default('minikube') == 'k3s'
+  ansible.builtin.stat:
+    path: '{{ hive_kubeconfig }}'
+  register: hive_k3s_kubeconfig
+  failed_when: not hive_k3s_kubeconfig.stat.exists
 - name: Launch the pool Minikube profile
+  when: hive_cluster | default('minikube') != 'k3s'
   become_user: '{{ hive_user }}'
   environment:
     HOME: '{{ hive_home }}'
@@ -95,20 +118,17 @@
       ansible.builtin.command:
         argv:
           [
-            /usr/local/bin/minikube,
-            -p,
+            /usr/local/bin/hive-kubectl,
             '{{ hive_profile }}',
-            kubectl,
-            '--',
             get,
             nodes,
             '-o',
             json,
           ]
-      register: hive_nodes
+      register: hive_gpu_nodes
       until: >-
-        hive_nodes.rc == 0 and
-        (((hive_nodes.stdout | from_json)['items'] | first | default({})).status.allocatable['nvidia.com/gpu']
+        hive_gpu_nodes.rc == 0 and
+        (((hive_gpu_nodes.stdout | from_json)['items'] | first | default({})).status.allocatable['nvidia.com/gpu']
           | default('0') | int) >= hive_gpu_count | int
       retries: 24
       delay: 5

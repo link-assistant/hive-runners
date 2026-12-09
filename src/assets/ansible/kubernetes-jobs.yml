@@ -3,11 +3,8 @@
   ansible.builtin.command:
     argv:
       [
-        /usr/local/bin/minikube,
-        -p,
+        /usr/local/bin/hive-kubectl,
         '{{ hive_profile }}',
-        kubectl,
-        '--',
         get,
         service,
         kubernetes,
@@ -20,11 +17,8 @@
   ansible.builtin.command:
     argv:
       [
-        /usr/local/bin/minikube,
-        -p,
+        /usr/local/bin/hive-kubectl,
         '{{ hive_profile }}',
-        kubectl,
-        '--',
         get,
         endpointslices,
         -l,
@@ -44,17 +38,7 @@
       - hive_api_service.stdout is match('^[0-9.]+$')
 - name: Grant API egress to the runner pod only
   ansible.builtin.command:
-    argv:
-      [
-        /usr/local/bin/minikube,
-        -p,
-        '{{ hive_profile }}',
-        kubectl,
-        '--',
-        apply,
-        -f,
-        '-',
-      ]
+    argv: [/usr/local/bin/hive-kubectl, '{{ hive_profile }}', apply, -f, '-']
     stdin: |
       apiVersion: networking.k8s.io/v1
       kind: NetworkPolicy
@@ -90,17 +74,7 @@
 - name: Install the tokenless ARC job and action pod template
   when: hive_platform == 'github'
   ansible.builtin.command:
-    argv:
-      [
-        /usr/local/bin/minikube,
-        -p,
-        '{{ hive_profile }}',
-        kubectl,
-        '--',
-        apply,
-        -f,
-        '-',
-      ]
+    argv: [/usr/local/bin/hive-kubectl, '{{ hive_profile }}', apply, -f, '-']
     stdin: |
       apiVersion: v1
       kind: ConfigMap

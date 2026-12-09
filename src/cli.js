@@ -96,6 +96,10 @@ const commands = {
     '[--state DIRECTORY]',
     'Show desired mode, active leases and the latest admission errors.',
   ],
+  'local-metrics': [
+    '[--state DIRECTORY]',
+    'Print Prometheus metrics, including jobs queued per blocking resource.',
+  ],
   'local-drain': [
     '[--state DIRECTORY]',
     'Pause new admissions and let admitted workers finish.',
@@ -280,29 +284,35 @@ async function runConfigured(command, options, input, { env, fetcher, run }) {
   return providerClient(input.providers[name], { env, fetcher }).list();
 }
 
+async function localProbe(options, dependencies) {
+  const { hostSample, probeDockerContext } =
+    await import('./local/telemetry.js');
+  if (options['docker-context'] && !options.storage) {
+    const { runProcess } = await import('./process.js');
+    return probeDockerContext(
+      options['docker-context'],
+      options['monitor-image'],
+      dependencies.run ?? runProcess,
+      dependencies
+    );
+  }
+  requireValue(
+    options.storage && !options['monitor-image'] && !options['docker-context'],
+    'Pass --storage DIR or --docker-context NAME --monitor-image IMAGE'
+  );
+  return hostSample({ 'fs-build': options.storage });
+}
+
 async function localCommand(command, options, dependencies) {
   if (command === 'local-probe') {
-    const { hostSample, probeDockerContext } =
-      await import('./local/telemetry.js');
-    if (options['docker-context'] && !options.storage) {
-      const { runProcess } = await import('./process.js');
-      return probeDockerContext(
-        options['docker-context'],
-        options['monitor-image'],
-        dependencies.run ?? runProcess,
-        dependencies
-      );
-    }
-    requireValue(
-      options.storage &&
-        !options['monitor-image'] &&
-        !options['docker-context'],
-      'Pass --storage DIR or --docker-context NAME --monitor-image IMAGE'
-    );
-    return hostSample({ 'fs-build': options.storage });
+    return localProbe(options, dependencies);
   }
   const { localStatus, startLocal } = await import('./local/controller.js');
   const path = options.state ?? 'hive-local-state';
+  if (command === 'local-metrics') {
+    const { localMetrics } = await import('./local/pooled.js');
+    return localMetrics(await localStatus(path));
+  }
   if (command !== 'local-start') {
     const mode = {
       'local-drain': 'draining',

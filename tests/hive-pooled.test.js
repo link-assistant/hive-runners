@@ -1,0 +1,476 @@
+import { strict as assert } from 'node:assert';
+import { URL } from 'node:url';
+import { describe, it } from 'test-anywhere';
+import { fromCompact, parseNotation } from '../src/notation.js';
+import {
+  admissionConfig,
+  basisPoints,
+  jobWeight,
+  localMetrics,
+  pooledReadings,
+  selectPooled,
+  throttled,
+} from '../src/local/pooled.js';
+
+const issueExample = `(admission
+  (mode pooled)
+  (ram (61.8% enqueue) (source cgroup system-ci.slice))
+  (cpu (61.8% enqueue) (source load5))
+  (disk (61.8% enqueue) (path /var/lib/docker))
+  (githubApi (75% dequeue-one-at-a-time))
+  (minStartInterval 60s)
+  (weights (default 1) (label heavy 2)))`;
+
+const parsed = (text, env = {}) =>
+  admissionConfig(fromCompact(parseNotation(text)).admission, env);
+
+const limits = { cpuMillis: 1000, memoryMiB: 1024, diskMiB: 1024 };
+const job = (id, weight = 1) => ({
+  id,
+  weight,
+  limits,
+  options: [{ pool: 'ci', node: 'n1', claims: {} }],
+});
+const gib = 1024 * 1048576;
+// CPU and disk rules are on by default; keep them idle unless a test says so.
+const idle = (now) => ({
+  cpu: { used: 0, total: 4, observedAt: now - 10 },
+  disk: { used: 0, total: 100 * gib, observedAt: now - 10 },
+});
+
+function plan(admission, used, extra = {}) {
+  const now = 1000000;
+  return selectPooled({
+    admission,
+    leases: [],
+    jobs: [job('1'), job('2')],
+    now,
+    maxAgeMs: 10000,
+    ...extra,
+    readings: {
+      ...idle(now),
+      ram: { used, total: 1000, observedAt: now - 10 },
+      ...extra.readings,
+    },
+  });
+}
+
+const ramOnly = (strategy = 'enqueue', minStartInterval = '60s') =>
+  admissionConfig({
+    mode: 'pooled',
+    ram: [`61.8%`, strategy],
+    minStartInterval,
+  });
+
+describe('pooled admission configuration', () => {
+  it('parses the issue example from Links Notation', () => {
+    const admission = parsed(issueExample);
+    assert.equal(admission.mode, 'pooled');
+    assert.deepEqual(
+      admission.rules.map(({ resource, threshold, strategy, source }) => [
+        resource,
+        threshold,
+        strategy,
+        source,
+      ]),
+      [
+        ['ram', 6180, 'enqueue', { kind: 'cgroup', slice: 'system-ci.slice' }],
+        ['cpu', 6180, 'enqueue', { kind: 'load5' }],
+        ['disk', 6180, 'enqueue', { kind: 'statfs', path: '/var/lib/docker' }],
+        ['githubApi', 7500, 'dequeue-one-at-a-time', { kind: 'github' }],
+      ]
+    );
+    assert.equal(admission.minStartIntervalMs, 60000);
+    assert.equal(jobWeight(admission, ['self-hosted', 'HEAVY']), 2);
+    assert.equal(jobWeight(admission, ['ci']), 1);
+  });
+
+  it('keeps fixedShare as the default mode', () => {
+    assert.deepEqual(admissionConfig(undefined, {}), { mode: 'fixedShare' });
+    assert.deepEqual(admissionConfig({ mode: 'fixedShare' }, {}), {
+      mode: 'fixedShare',
+    });
+  });
+
+  it('prefers Links Notation over environment variables over defaults', () => {
+    const env = {
+      HIVE_ADMISSION_RAM_THRESHOLD: '0.5',
+      HIVE_ADMISSION_RAM_STRATEGY: 'reject',
+      HIVE_ADMISSION_CPU_THRESHOLD: '90%',
+    };
+    const fromEnv = admissionConfig({ mode: 'pooled' }, env);
+    const rule = (admission, name) =>
+      admission.rules.find(({ resource }) => resource === name);
+    assert.equal(rule(fromEnv, 'ram').threshold, 5000);
+    assert.equal(rule(fromEnv, 'ram').strategy, 'reject');
+    assert.equal(rule(fromEnv, 'cpu').threshold, 9000);
+    assert.equal(rule(fromEnv, 'disk').threshold, 6180);
+    assert.equal(rule(fromEnv, 'githubApi'), undefined);
+    const fromFile = admissionConfig(
+      { mode: 'pooled', ram: ['70%', 'enqueue'] },
+      env
+    );
+    assert.equal(rule(fromFile, 'ram').threshold, 7000);
+    assert.equal(rule(fromFile, 'ram').strategy, 'enqueue');
+    const whole = admissionConfig(undefined, {
+      HIVE_ADMISSION_CONFIG: issueExample,
+    });
+    assert.equal(whole.mode, 'pooled');
+    assert.equal(whole.rules.length, 4);
+  });
+
+  it('rejects invalid thresholds, strategies and sources', () => {
+    assert.throws(() => basisPoints('0%', 'x'), /Invalid x|x/);
+    assert.throws(() => basisPoints('101%', 'x'), /x/);
+    assert.throws(() => basisPoints(1.5, 'x'), /Invalid x/);
+    assert.equal(basisPoints('61.8%', 'x'), 6180);
+    assert.equal(basisPoints(0.618, 'x'), 6180);
+    assert.throws(
+      () => admissionConfig({ mode: 'pooled', ram: ['50%', 'later'] }, {}),
+      /Unsupported ram admission strategy later/
+    );
+    assert.throws(
+      () => admissionConfig({ mode: 'shared' }, {}),
+      /Unsupported admission mode/
+    );
+    assert.throws(
+      () =>
+        admissionConfig(
+          { mode: 'pooled', disk: { '50%': 'enqueue', path: 'relative' } },
+          {}
+        ),
+      /absolute disk admission path/
+    );
+    assert.throws(
+      () =>
+        admissionConfig(
+          { mode: 'pooled', cpu: { '50%': 'enqueue', source: 'load2' } },
+          {}
+        ),
+      /Unsupported cpu admission source load2/
+    );
+  });
+});
+
+describe('pooled admission thresholds', () => {
+  it('treats usage at exactly 61.8% as throttled', () => {
+    assert.equal(throttled(617, 1000, 6180), false);
+    assert.equal(throttled(618, 1000, 6180), true);
+    assert.equal(throttled(619, 1000, 6180), true);
+    assert.equal(throttled(0.618 * gib, gib, 6180), true);
+  });
+
+  it('admits one job below the threshold and queues at or above it', () => {
+    const admission = ramOnly();
+    const below = plan(admission, 600);
+    assert.deepEqual(
+      below.selected.map(({ job }) => job),
+      ['1']
+    );
+    assert.deepEqual(below.queued, { minStartInterval: 1 });
+    for (const used of [618, 700]) {
+      const held = plan(admission, used);
+      assert.deepEqual(held.selected, []);
+      assert.deepEqual(held.queued, { ram: 2 });
+      assert.match(held.rejected['admission/ram'], /at or above 61.8%/);
+    }
+  });
+
+  it('skips rejected jobs without holding the queue', () => {
+    const result = plan(ramOnly('reject', '0s'), 700);
+    assert.deepEqual(result.selected, []);
+    assert.deepEqual(result.queued, {});
+    assert.match(result.rejected['admission/job/1'], /ram usage 70.0%/);
+  });
+
+  it('admits dequeue-one-at-a-time jobs only on an idle host', () => {
+    const admission = ramOnly('dequeue-one-at-a-time', '0s');
+    const busy = plan(admission, 700, {
+      leases: [{ id: 'a', node: 'n1', startedAt: 0, limits }],
+    });
+    assert.deepEqual(busy.selected, []);
+    assert.deepEqual(busy.queued, { ram: 2 });
+    const idle = plan(admission, 700);
+    assert.deepEqual(
+      idle.selected.map(({ job }) => job),
+      ['1']
+    );
+  });
+
+  it('fails closed on missing, failed or stale readings', () => {
+    const admission = ramOnly();
+    const missing = plan(admission, 0, { readings: { ram: undefined } });
+    assert.deepEqual(missing.selected, []);
+    assert.deepEqual(missing.queued, { ram: 2 });
+    const failed = plan(admission, 0, { errors: { ram: 'probe failed' } });
+    assert.deepEqual(failed.selected, []);
+    assert.equal(failed.rejected['admission/ram'], 'probe failed');
+    const stale = plan(admission, 0, {
+      readings: { ram: { used: 0, total: 1000, observedAt: 0 } },
+    });
+    assert.deepEqual(stale.selected, []);
+    assert.match(stale.rejected['admission/ram'], /stale/);
+  });
+
+  it('waits minStartInterval after the previous start', () => {
+    const admission = ramOnly();
+    const soon = plan(admission, 0, { lastStartAt: 1000000 - 59999 });
+    assert.deepEqual(soon.selected, []);
+    assert.deepEqual(soon.queued, { minStartInterval: 2 });
+    const later = plan(admission, 0, { lastStartAt: 1000000 - 60000 });
+    assert.equal(later.selected.length, 1);
+  });
+
+  it('counts reservations until the started job shows up in readings', () => {
+    const admission = admissionConfig({
+      mode: 'pooled',
+      ram: ['61.8%', 'enqueue'],
+      minStartInterval: '0s',
+      settle: '60s',
+    });
+    const now = 1000000;
+    const readings = {
+      ...idle(now),
+      ram: { used: 0, total: 1.5 * gib, observedAt: now },
+    };
+    // The first 1 GiB job reserves 66.7% of 1.5 GiB until readings settle.
+    const result = selectPooled({
+      admission,
+      readings,
+      leases: [],
+      jobs: [job('1'), job('2')],
+      now,
+      maxAgeMs: 10000,
+    });
+    assert.deepEqual(
+      result.selected.map(({ job: id }) => id),
+      ['1']
+    );
+    assert.deepEqual(result.queued, { ram: 1 });
+    const settled = selectPooled({
+      admission,
+      readings,
+      leases: [{ id: 'a', node: 'n1', startedAt: now - 60001, limits }],
+      jobs: [job('2')],
+      now,
+      maxAgeMs: 10000,
+    });
+    assert.equal(settled.selected.length, 1);
+    const weighted = selectPooled({
+      admission,
+      readings,
+      leases: [],
+      jobs: [job('3', 2)],
+      now,
+      maxAgeMs: 10000,
+    });
+    assert.equal(weighted.selected.length, 1);
+    assert.equal(weighted.selected[0].weight, 2);
+  });
+});
+
+describe('pooled admission probes', () => {
+  it('reads cgroup memory against MemoryHigh and falls back to MemoryMax', async () => {
+    const files = {
+      '/sys/fs/cgroup/system.slice/system-ci.slice/memory.current': '400\n',
+      '/sys/fs/cgroup/system.slice/system-ci.slice/memory.high': 'max\n',
+      '/sys/fs/cgroup/system.slice/system-ci.slice/memory.max': '1000\n',
+      '/proc/loadavg': '0.50 3.00 1.00 1/100 1\n',
+    };
+    const read = async (path) => {
+      if (!(path in files)) {
+        throw new Error(`ENOENT ${path}`);
+      }
+      return files[path];
+    };
+    const admission = admissionConfig(
+      {
+        mode: 'pooled',
+        ram: { '61.8%': 'enqueue', source: ['cgroup', 'system-ci.slice'] },
+        cpu: { '61.8%': 'enqueue', source: 'load5' },
+        disk: { '61.8%': 'enqueue', path: '/var/lib/docker' },
+        githubApi: ['75%', 'dequeue-one-at-a-time'],
+      },
+      {}
+    );
+    const result = await pooledReadings(admission, {
+      read,
+      cpus: 4,
+      now: () => 5,
+      statfs: async () => ({ blocks: 100, bavail: 25, bsize: 4096 }),
+      githubUsage: async () => ({ used: 10, total: 5000 }),
+    });
+    assert.deepEqual(result.errors, {});
+    assert.deepEqual(result.readings, {
+      ram: { used: 400, total: 1000, observedAt: 5 },
+      cpu: { used: 3, total: 4, observedAt: 5 },
+      disk: { used: 75 * 4096, total: 100 * 4096, observedAt: 5 },
+      githubApi: { used: 10, total: 5000, observedAt: 5 },
+    });
+    files['/sys/fs/cgroup/system.slice/system-ci.slice/memory.high'] = '800\n';
+    const high = await pooledReadings(admission, {
+      read,
+      cpus: 4,
+      statfs: async () => ({ blocks: 0, bavail: 0, bsize: 4096 }),
+    });
+    assert.equal(high.readings.ram.total, 800);
+    assert.match(high.errors.disk, /Invalid disk reading/);
+    assert.match(high.errors.githubApi, /No GitHub pool/);
+  });
+
+  it('reads custom command probes as JSON {used,total}', async () => {
+    const admission = admissionConfig(
+      {
+        mode: 'pooled',
+        ram: { '50%': 'enqueue', source: ['command', '/usr/bin/probe', 'ram'] },
+        cpu: { '50%': 'enqueue', source: 'load1' },
+        disk: { '50%': 'enqueue', path: '/' },
+      },
+      {}
+    );
+    const calls = [];
+    const result = await pooledReadings(admission, {
+      run: async (command, args) => {
+        calls.push([command, ...args]);
+        return '{"used":1,"total":2}';
+      },
+      read: async () => 'garbage',
+      statfs: async () => ({ blocks: 10, bavail: 10, bsize: 1 }),
+      cpus: 2,
+    });
+    assert.deepEqual(calls, [['/usr/bin/probe', 'ram']]);
+    assert.equal(result.readings.ram.used, 1);
+    assert.match(result.errors.cpu, /Invalid cpu reading/);
+  });
+});
+
+describe('pooled admission in the local controller', () => {
+  it('admits one job per interval, reserves it and reports queued work', async () => {
+    const { mkdtemp, readFile, rm } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { startLocal } = await import('../src/local/controller.js');
+    const directory = await mkdtemp(join(tmpdir(), 'hive-pooled-test-'));
+    try {
+      const config = JSON.parse(
+        await readFile(
+          new URL(
+            '../examples/hive-runners/local/config.example.json',
+            import.meta.url
+          )
+        )
+      );
+      config.controllerStorage = directory;
+      config.pools['local-builds'].tokenFile = join(directory, 'token');
+      config.pools['local-builds'].slots = 3;
+      config.admission = {
+        mode: 'pooled',
+        ram: { '61.8%': 'enqueue', source: ['command', '/probe', 'ram'] },
+        cpu: { '61.8%': 'enqueue', source: ['command', '/probe', 'cpu'] },
+        disk: { '61.8%': 'enqueue', source: ['command', '/probe', 'disk'] },
+        minStartInterval: '60s',
+      };
+      let clock = 1000000;
+      let ram = 100;
+      const workers = new Map();
+      const sample = (id) => {
+        const target = config.scopes[id];
+        return {
+          identity: target.identity,
+          observedAt: clock,
+          resources: Object.fromEntries(
+            Object.entries(target.resources).map(([key, identity]) => [
+              key,
+              { identity, total: 10000, available: 10000 },
+            ])
+          ),
+        };
+      };
+      const opts = {
+        once: true,
+        now: () => clock,
+        env: {},
+        run: async (command, [resource]) =>
+          JSON.stringify({ used: resource === 'ram' ? ram : 0, total: 1000 }),
+        monitor: () => Promise.resolve(sample('workstation')),
+        backendFactory: () => ({
+          inspect: () => Promise.resolve({}),
+          ready: () => Promise.resolve(),
+          sample: () => Promise.resolve(sample('engine')),
+          list: () => Promise.resolve([...workers.values()]),
+          launch: (_pool, lease) =>
+            Promise.resolve(
+              workers.set(lease.id, { id: lease.id, state: 'live' })
+            ),
+          remove: (lease) => Promise.resolve(workers.delete(lease.id)),
+        }),
+        providerFactory: () =>
+          Promise.resolve({
+            queued: () =>
+              Promise.resolve([
+                { id: 'a', labels: [] },
+                { id: 'b', labels: [] },
+              ]),
+            apiUsage: () => Promise.resolve({ used: 10, total: 5000 }),
+            register: () => Promise.resolve('ticket'),
+            cleanup: () => Promise.resolve(),
+          }),
+      };
+      const state = join(directory, 'state');
+      const first = await startLocal(config, state, opts);
+      assert.equal(first.active, 1);
+      assert.deepEqual(first.queued, { minStartInterval: 1 });
+      clock += 30000;
+      assert.deepEqual((await startLocal(config, state, opts)).queued, {
+        minStartInterval: 1,
+      });
+      clock += 30000;
+      ram = 700;
+      const blocked = await startLocal(config, state, opts);
+      assert.equal(blocked.active, 1);
+      assert.deepEqual(blocked.queued, { ram: 1 });
+      ram = 100;
+      const second = await startLocal(config, state, opts);
+      assert.equal(second.active, 2);
+      const saved = JSON.parse(
+        await readFile(join(state, 'controller.json'), 'utf8')
+      );
+      assert.deepEqual(
+        saved.leases.map(({ job: id, startedAt }) => [id, startedAt]),
+        [
+          ['a', 1000000],
+          ['b', 1060000],
+        ]
+      );
+      assert.equal(saved.lastStartAt, 1060000);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('pooled admission metrics', () => {
+  it('exports queued jobs per blocking resource', () => {
+    const text = localMetrics({
+      desired: 'running',
+      report: {
+        active: 2,
+        errors: { 'admission/ram': 'ram usage 70.0% is at or above 61.8%' },
+        queued: { ram: 3, minStartInterval: 1 },
+      },
+    });
+    assert.match(text, /^hive_local_active_workers 2$/m);
+    assert.match(text, /^hive_local_running 1$/m);
+    assert.match(text, /^hive_local_admission_errors 1$/m);
+    assert.match(text, /^hive_local_queued_jobs\{resource="ram"\} 3$/m);
+    assert.match(text, /^hive_local_queued_jobs\{resource="cpu"\} 0$/m);
+    assert.match(
+      text,
+      /^hive_local_queued_jobs\{resource="minStartInterval"\} 1$/m
+    );
+    assert.match(
+      localMetrics({ desired: 'stopped', report: null }),
+      /^hive_local_running 0$/m
+    );
+  });
+});
