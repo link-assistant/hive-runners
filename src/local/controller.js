@@ -5,6 +5,7 @@ import { runProcess } from '../process.js';
 import { selectWorkers } from './admission.js';
 import { backendFor } from './backends.js';
 import { localConfig, workerOption } from './config.js';
+import { pooledReadings, jobWeight, selectPooled } from './pooled.js';
 import { providerFor } from './provider.js';
 import {
   controllerLock,
@@ -121,11 +122,43 @@ async function measure(ctx, observations, errors) {
   return samples;
 }
 
+/**
+ * Give each queued job to one pool: the first in routing order, which puts
+ * pools with a higher explicit priority first when their labels overlap.
+ */
+export function assignDemand(config, demand) {
+  const claimed = new Set();
+  const assigned = {};
+  for (const id of config.routing ?? Object.keys(config.pools)) {
+    const pool = config.pools[id];
+    for (const entry of demand[id] ?? []) {
+      const job = typeof entry === 'string' ? { id: entry, labels: [] } : entry;
+      const key = JSON.stringify([pool.platform, pool.origin, job.id]);
+      if (!claimed.has(key)) {
+        claimed.add(key);
+        (assigned[id] ??= []).push(job);
+      }
+    }
+  }
+  return assigned;
+}
+
+// With hostLabel, a job that names a node only runs on that node.
+function nodesFor(pool, job) {
+  if (!pool.hostLabel) {
+    return pool.nodes;
+  }
+  const named = new Set(job.labels.map((label) => label.toLowerCase()));
+  const pinned = pool.nodes.filter((node) => named.has(node.toLowerCase()));
+  return pinned.length ? pinned : pool.nodes;
+}
+
 async function routeJobs(ctx, observations, samples, demand, errors) {
   const { config, backends, state } = ctx;
   const jobs = [];
+  const assigned = assignDemand(config, demand);
   for (const pool of Object.values(config.pools)) {
-    if (!demand[pool.id]?.length) {
+    if (!assigned[pool.id]?.length) {
       continue;
     }
     const options = [];
@@ -152,19 +185,112 @@ async function routeJobs(ctx, observations, samples, demand, errors) {
     }
     const active = state.leases.filter((lease) => lease.pool === pool.id);
     const outstanding = new Set(active.map(({ job }) => job));
-    const pending = [...new Set(demand[pool.id])].filter(
-      (id) => !outstanding.has(id)
-    );
+    const pending = assigned[pool.id].filter(({ id }) => !outstanding.has(id));
     jobs.push(
       ...pending
         .slice(0, Math.max(0, pool.slots - active.length))
-        .map((id) => ({
-          id,
-          options,
-        }))
+        .map((job) => {
+          const allowed = new Set(nodesFor(pool, job));
+          return {
+            id: job.id,
+            labels: job.labels,
+            pool: pool.id,
+            limits: pool.limits,
+            options: options.filter(({ node }) => allowed.has(node)),
+          };
+        })
     );
   }
   return jobs.sort((left, right) => left.options.length - right.options.length);
+}
+
+// Pooled admission keeps a first-seen order so enqueued jobs stay FIFO.
+function queueOrder(state, jobs, now) {
+  const seen = (state.queue ??= {});
+  const live = new Set(jobs.map(({ pool, id }) => `${pool}/${id}`));
+  for (const key of Object.keys(seen)) {
+    if (!live.has(key)) {
+      delete seen[key];
+    }
+  }
+  for (const key of live) {
+    seen[key] ??= now;
+  }
+  return [...jobs].sort(
+    (left, right) =>
+      seen[`${left.pool}/${left.id}`] - seen[`${right.pool}/${right.id}`]
+  );
+}
+
+async function pooledPlan(ctx, jobs, errors) {
+  const { config, state, now, run, providers } = ctx;
+  const admission = config.admission;
+  const usage = Object.values(config.pools).find(
+    (pool) => pool.platform === 'github' && providers[pool.id]?.apiUsage
+  );
+  const { readings, errors: failures } = await pooledReadings(admission, {
+    run,
+    now,
+    githubUsage: usage && (() => providers[usage.id].apiUsage()),
+  });
+  const current = now();
+  const ordered = queueOrder(state, jobs, current).map((job) => ({
+    ...job,
+    weight: jobWeight(admission, job.labels),
+  }));
+  const plan = selectPooled({
+    admission,
+    readings,
+    errors: failures,
+    leases: state.leases,
+    jobs: ordered,
+    now: current,
+    maxAgeMs: maxSampleAge,
+    lastStartAt: state.lastStartAt ?? 0,
+  });
+  for (const [resource, message] of Object.entries(failures)) {
+    errors[`admission/${resource}`] = message;
+  }
+  const observed = Object.values(readings).map(({ observedAt }) => observedAt);
+  return {
+    ...plan,
+    plannedAt: Math.min(current, ...observed),
+  };
+}
+
+async function admit(ctx, observations, demand, errors) {
+  const { config, state, now } = ctx;
+  const samples = await measure(ctx, observations, errors);
+  const jobs = await routeJobs(ctx, observations, samples, demand, errors);
+  const pooled = config.admission?.mode === 'pooled';
+  const plan = pooled
+    ? await pooledPlan(ctx, jobs, errors)
+    : selectWorkers({
+        scopes: Object.values(config.scopes),
+        samples,
+        leases: state.leases,
+        jobs,
+        now: now(),
+        maxAgeMs: maxSampleAge,
+      });
+  Object.assign(errors, plan.rejected);
+  const failedNodes = new Set();
+  for (const choice of plan.selected) {
+    if (failedNodes.has(choice.node)) {
+      continue;
+    }
+    const plannedAt = pooled
+      ? plan.plannedAt
+      : Math.min(
+          ...Object.keys(choice.claims).map(
+            (scope) => samples[scope].observedAt
+          )
+        );
+    if (!(await launchWorker(ctx, choice, plannedAt, errors))) {
+      failedNodes.add(choice.node);
+    }
+  }
+  return plan.queued;
 }
 
 async function launchWorker(ctx, choice, plannedAt, errors) {
@@ -181,6 +307,12 @@ async function launchWorker(ctx, choice, plannedAt, errors) {
     id: `hive-${state.owner}-${randomUUID().replaceAll('-', '')}`,
     holdUntil: now() + startupHold,
   };
+  if (ctx.config.admission?.mode === 'pooled') {
+    // The reservation counts until the job shows up in host readings.
+    lease.startedAt = now();
+    lease.limits = ctx.config.pools[lease.pool].limits;
+    state.lastStartAt = lease.startedAt;
+  }
   state.leases.push(lease);
   await save();
   try {
@@ -228,7 +360,6 @@ async function tick(ctx) {
   const {
     config,
     state,
-    now,
     directory,
     backends,
     fetcher,
@@ -245,6 +376,7 @@ async function tick(ctx) {
   );
   const errors = {};
   const demand = {};
+  let queued;
   ctx.providers = {};
   for (const pool of Object.values(config.pools)) {
     try {
@@ -282,31 +414,13 @@ async function tick(ctx) {
     !isStopping() &&
     Object.values(demand).some((jobs) => jobs.length)
   ) {
-    const samples = await measure(ctx, observations, errors);
-    const jobs = await routeJobs(ctx, observations, samples, demand, errors);
-    const plan = selectWorkers({
-      scopes: Object.values(config.scopes),
-      samples,
-      leases: state.leases,
-      jobs,
-      now: now(),
-      maxAgeMs: maxSampleAge,
-    });
-    Object.assign(errors, plan.rejected);
-    const failedNodes = new Set();
-    for (const choice of plan.selected) {
-      if (failedNodes.has(choice.node)) {
-        continue;
-      }
-      const plannedAt = Math.min(
-        ...Object.keys(choice.claims).map((scope) => samples[scope].observedAt)
-      );
-      if (!(await launchWorker(ctx, choice, plannedAt, errors))) {
-        failedNodes.add(choice.node);
-      }
-    }
+    queued = await admit(ctx, observations, demand, errors);
   }
   const report = { mode, active: state.leases.length, errors };
+  if (config.admission?.mode === 'pooled') {
+    // Jobs held back per blocking resource, exported by local-metrics.
+    report.queued = queued ?? {};
+  }
   state.report = report;
   await ctx.save();
   return report;
@@ -360,7 +474,7 @@ async function cycle(ctx, options) {
 }
 
 export async function startLocal(input, path, options = {}) {
-  const config = localConfig(input);
+  const config = localConfig(input, options.env ?? process.env);
   const directory = await stateDirectory(path);
   const release = await controllerLock();
   try {

@@ -171,6 +171,14 @@ Show desired mode, active leases and the latest admission errors.
 hive-runners local-status [--state DIRECTORY]
 ```
 
+## local-metrics
+
+Print Prometheus metrics, including jobs queued per blocking resource.
+
+```text
+hive-runners local-metrics [--state DIRECTORY]
+```
+
 ## local-drain
 
 Pause new admissions and let admitted workers finish.

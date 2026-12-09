@@ -316,7 +316,7 @@ describe('local private provider registration', () => {
         return Response.json({ private: true });
       };
       assert.deepEqual(await (await providerFor(pool, { fetcher })).queued(), [
-        '3',
+        { id: '3', labels: ['hive-local-amd64'] },
       ]);
       await writeFile(join(directory, 'new'), 'rotated-shape', { mode: 0o600 });
       await rename(join(directory, 'new'), pool.tokenFile);
@@ -379,7 +379,9 @@ describe('local private provider registration', () => {
         return Response.json({ id: 42, visibility });
       };
       const provider = await providerFor(pool, { fetcher });
-      assert.deepEqual(await provider.queued(), ['1']);
+      assert.deepEqual(await provider.queued(), [
+        { id: '1', labels: [pool.label] },
+      ]);
       assert.equal(await provider.register({ id: 'lease' }), 'glrt-fixture');
       await provider.cleanup({ id: 'lease' });
       assert.deepEqual(deleted, ['/api/v4/runners/5']);

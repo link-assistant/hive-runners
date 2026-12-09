@@ -172,10 +172,13 @@ export declare function githubClient(
   generateJitConfig(
     scope: string,
     name: string,
-    label: string
+    labels: string | string[]
   ): Promise<{ encoded_jit_config: string }>;
+  registrationToken(scope: string): Promise<{ token: string }>;
+  removeToken(scope: string): Promise<{ token: string }>;
   deleteRunner(scope: string, runnerId: number): Promise<null>;
   listRunners(scope: string): Promise<Record<string, unknown>[]>;
+  rateLimit(): Promise<{ used: number; total: number }>;
   listGroups(org: string): Promise<Record<string, unknown>[]>;
   setLabels(
     scope: string,
@@ -211,10 +214,13 @@ export declare function gitlabClient(
   createRunner(
     scope: string,
     type: GitLabScope,
-    label: string,
+    label: string | string[],
     name?: string
   ): Promise<{ id: number; token: string }>;
-  configureRunner(id: number, label: string): Promise<Record<string, unknown>>;
+  configureRunner(
+    id: number,
+    labels: string | string[]
+  ): Promise<Record<string, unknown>>;
 };
 export declare function providerClient(
   config: NormalizedProvider,
