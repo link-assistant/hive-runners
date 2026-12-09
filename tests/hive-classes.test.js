@@ -439,7 +439,11 @@ describe('k3s clusters', () => {
     );
     assert.throws(() => clusterConfig({ kind: 'kind' }), /minikube or k3s/);
     assert.throws(
-      () => validateConfig({ ...fleet({}), pools: { a: {}, b: {} } }),
+      () =>
+        validateConfig({
+          ...fleet({}),
+          pools: { a: { scope: 'o/a' }, b: { scope: 'o/b' } },
+        }),
       /serves one pool/
     );
     assert.throws(
