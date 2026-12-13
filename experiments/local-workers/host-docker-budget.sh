@@ -22,7 +22,8 @@ cleanup() {
             xargs -r docker volume rm || true
     fi
     if [[ $mode == --systemd ]]; then
-        sudo systemctl stop "$launcher" "$slice" || true
+        if [[ -v invocation ]]; then sudo systemctl stop "$launcher" || true; fi
+        sudo systemctl stop "$slice" || true
         sudo rm -f -- "/etc/systemd/system/$slice" "/run/hive-runners/$slice" "/run/hive-runners/${slice%.slice}.json"
         sudo systemctl daemon-reload
     fi
@@ -45,7 +46,7 @@ if [[ $mode == --systemd ]]; then
     test "$(cat "$group/memory.max")" = 402653184
     test "$(cat "$group/memory.swap.max")" = 0
     test "$(cat "$group/cpu.weight")" = 20
-    rg -x 'default 20' "$group/io.weight"
+    grep -Fx 'default 20' "$group/io.weight"
     sudo systemd-run --quiet --unit="$launcher" --slice="$slice" /usr/bin/sleep 120
     invocation=$(systemctl show --value --property InvocationID "$launcher")
     export HIVE_CGROUP_PARENT="$slice"
@@ -76,7 +77,7 @@ running=$(snapshot)
 for container in "$name-db" "$name-job"; do
     if [[ $mode == --systemd ]]; then
         pid=$(docker inspect --format '{{.State.Pid}}' "$container")
-        rg -F "0::/system.slice/$slice/docker-" "/proc/$pid/cgroup"
+        grep -F "0::/system.slice/$slice/docker-" "/proc/$pid/cgroup"
         test "$(docker inspect --format '{{.HostConfig.CgroupParent}}' "$container")" = "$slice"
     fi
     test "$(docker inspect --format '{{index .Config.Labels "hive-runners.net/job"}}' "$container")" = postgres

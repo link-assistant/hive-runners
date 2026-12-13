@@ -44,14 +44,16 @@ export function rewriteJitWorkFolder(jitConfig, workFolder) {
 // The runner image ships Node.js for JavaScript actions; the entrypoint runs
 // `rewriteJitWorkFolder` with it before it starts the runner.
 const jitRewrite = `${rewriteJitWorkFolder.toString()}
-process.stdout.write(rewriteJitWorkFolder(...process.argv.slice(1)));`;
+process.stdout.write(rewriteJitWorkFolder(
+  process.env.ACTIONS_RUNNER_INPUT_JITCONFIG, process.env.HIVE_RUNNER_WORK
+));`;
 
 export const hostDockerEntrypoint = [
   'set -eu',
   'work="$HIVE_WORK_ROOT/$POD_NAME"',
   'mkdir -p "$work"',
   'node="$(ls -d /home/runner/externals/node*/bin/node | sort -V | tail -n 1)"',
-  'ACTIONS_RUNNER_INPUT_JITCONFIG="$("$node" -e "$HIVE_JIT_REWRITE" "$ACTIONS_RUNNER_INPUT_JITCONFIG" "$work")"',
+  'ACTIONS_RUNNER_INPUT_JITCONFIG="$(HIVE_RUNNER_WORK="$work" "$node" -e "$HIVE_JIT_REWRITE")"',
   'export ACTIONS_RUNNER_INPUT_JITCONFIG',
   'unset HIVE_JIT_REWRITE',
   'HIVE_REAL_DOCKER="$(command -v docker)"',
