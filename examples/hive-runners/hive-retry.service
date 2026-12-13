@@ -1,0 +1,11 @@
+[Unit]
+Description=Retry infrastructure failures in one private GitHub Actions workflow
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/hive-runners/retry.env
+ExecStart=/usr/local/bin/hive-runners retry-jobs --scope ${HIVE_RETRY_SCOPE} --workflow ${HIVE_RETRY_WORKFLOW} --evidence-dir /var/lib/hive-runners/jobs
+UMask=0077
+NoNewPrivileges=true

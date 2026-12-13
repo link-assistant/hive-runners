@@ -476,7 +476,7 @@ async function cycle(ctx, options) {
 export async function startLocal(input, path, options = {}) {
   const config = localConfig(input, options.env ?? process.env);
   const directory = await stateDirectory(path);
-  const release = await controllerLock();
+  const release = await (options.acquireLock ?? controllerLock)();
   try {
     const store = await openState(directory, config);
     const now = options.now ?? Date.now;

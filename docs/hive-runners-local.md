@@ -26,7 +26,7 @@ Copy the [example configuration](../examples/hive-runners/local/config.example.j
 
 Use an administrator credential in each pool's `tokenFile`. On Unix set mode 0600. For GitHub the credential needs repository Actions read access and administration permission for self-hosted runner registration and deletion. For GitLab it needs private project and job read access plus runner creation and management permission. Local workers receive a single GitHub JIT configuration or a newly minted GitLab project runner token. Each GitLab runner is locked to that private project and accepts only its dedicated tag. The controller revokes the registration after exit. Rotate the administrator credential by atomically replacing the file at the same path. The next poll reads the replacement. Keep local jobs within your trusted private project.
 
-Queue private jobs with the pool's sole custom `runs-on` label or sole GitLab tag. Use a distinct label or tag for each target OS and architecture and for this controller's pool. The provider assigns the queued job to a matching worker. A job ID guides capacity sizing and deduplication. Provider assignment can use another compatible job from the same pool.
+Queue private jobs with the pool's custom `runs-on` labels or GitLab tags. Workflow labels must be a subset of the runner's labels and include a custom label. Use a distinct label or tag for each target OS and architecture and for this controller's pool. The provider assigns the queued job to a matching worker. A job ID guides capacity sizing and deduplication. Provider assignment can use another compatible job from the same pool.
 
 ```sh
 hive-runners local-start --config hive-local.json --state hive-local-state
@@ -45,6 +45,26 @@ The default is 49% of live available CPU, RAM and each configured filesystem. Us
 Each scope subtracts its controller overhead and the full claims of active and starting leases. It credits only usage that a trusted probe can attribute to an individual lease and that the same sample counted against availability. The absolute availability gate remains in force. Built-in probes make zero attribution, so an active worker already reflected in host-level usage can reduce admissions conservatively. Keep resources that draw on the same physical host in a common scope shared by its nodes. Include every backing filesystem that can fill. The controller chooses among eligible nodes using their most constrained resource. Missing, stale, out-of-range or mismatched samples prevent admission for any placement that requires them. Valid measurements let admissions resume automatically. The free reserve is measured at admission and can change when unrelated processes allocate resources. CPU and RAM ceilings and workspace limits constrain each worker; external processes, daemon metadata, fixed read-only images and the hypervisor still count toward physical resource pressure. The controller does not guarantee a continuous physical reserve against those writers.
 
 Container workers get a read-only root filesystem, a bounded RAM-backed workspace per worker, bounded temp space, unprivileged credentials and no host mounts or daemon socket. Ordinary child processes and unprivileged build daemons inside the worker share the same limits. Privileged Docker-in-Docker, host Docker sockets, services provisioned outside the worker boundary, host workspaces and Windows containers are rejected or unavailable in these worker specs. OCI builders that need elevated mounts require a separately verified contained worker environment. Container image layers, engine and kubelet metadata, and the host or VM itself need independent monitoring. Keep images preloaded and set runtime log rotation. The Docker and Swarm specs disable the daemon log driver for these workers. The packaged entry point sends job logs through the CI provider.
+
+### Pooled admission example
+
+Select `mode pooled` to share measured host resources across JIT worker pools while keeping each worker's hard limits and absolute capacity checks. The default `mode fixedShare` keeps the basis/percentage behavior above.
+
+```lino
+(admission (mode pooled)
+  (ram (61.8% enqueue) (source cgroup system-ci.slice))
+  (cpu (61.8% enqueue) (source load5))
+  (disk (61.8% enqueue) (path /var/lib/docker))
+  (githubApi (75% dequeue-one-at-a-time))
+  (minStartInterval 60s)
+  (weights (default 1) (label heavy 2)))
+```
+
+With a 7 GiB `MemoryHigh`, exactly 61.8% of the slice's memory holds the queue. At 3.5 GiB used, a heavy worker with a 512 MiB claim reserves 1 GiB while its use settles, putting measured plus reserved use at about 64%. Another worker waits at least 60 seconds and waits longer if the next valid sample remains above threshold. A rule using `reject` leaves matching jobs available to another host. A throttled `dequeue-one-at-a-time` rule waits for active leases and any host jobs reported by a probe. Missing or older measurements block new starts until they recover. Already-online persistent runners and ARC scale sets receive assignments directly from GitHub. Use separate JIT labels when jobs require pooled admission before a runner is registered.
+
+RAM defaults to host memory. An explicit `source cgroup` compares `memory.current` to `memory.high`, falling back to `memory.max` when `memory.high` is unlimited. A local `hostBudget` block supplies the default RAM slice when configured. CPU uses load averages and disk uses filesystem availability. Configure custom resource probes under `admission.resources`, for example `(resources (build-cache (threshold 75%) (source command /usr/local/bin/cache-probe) (claim 2)))`. The executable returns JSON with `used` and `total` in matching units. It may return `observedAt` in epoch milliseconds and `activeJobs` as a nonnegative host job count. The optional `claim` reserves units per start during settling, multiplied by label weight.
+
+Configuration fields take precedence over `HIVE_ADMISSION_<RESOURCE>_THRESHOLD`, `_STRATEGY`, `_SOURCE` and `_PATH` environment fallbacks. Set `_SOURCE` to a built-in name or a JSON array such as `["command","/usr/local/bin/cache-probe"]`. For example, use `HIVE_ADMISSION_RAM_THRESHOLD=61.8%` and `HIVE_ADMISSION_MIN_START_INTERVAL=60s`. Built-in defaults apply after environment settings. `hive-runners local-metrics` reports `hive_local_queued_jobs` by blocking resource.
 
 ## Swarm and Kubernetes nodes
 

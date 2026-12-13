@@ -42,7 +42,7 @@ export function basisPoints(value, label) {
       Number.isFinite(value) && value > 0 && value <= 1,
       `Invalid ${label}`
     );
-    return Math.round(value * 10000);
+    return integer(Math.round(value * 10000), 1, 10000, label);
   }
   const parts = typeof value === 'string' && value.match(percent);
   requireValue(parts, `Invalid ${label}`);
@@ -61,71 +61,101 @@ export function duration(value, label) {
   return integer(Number(parts[1]) * scale, 0, 86400000, label);
 }
 
+function commandSource(resource, args) {
+  requireValue(
+    typeof args[0] === 'string' &&
+      isAbsolute(args[0]) &&
+      args.every((part) => typeof part === 'string' && !part.includes('\0')),
+    `Use an absolute ${resource} admission probe`
+  );
+  return { kind: 'command', argv: args };
+}
+
 function sourceOf(resource, rule) {
   const raw = [rule.source ?? []].flat();
+  const [kind, ...args] = raw;
+  if (kind === 'command') {
+    return commandSource(resource, args);
+  }
   if (resource === 'disk') {
     const path = rule.path ?? '/';
     requireValue(
       typeof path === 'string' && isAbsolute(path),
       'Use an absolute disk admission path'
     );
-    return raw[0] === 'command'
-      ? { kind: 'command', argv: raw.slice(1) }
-      : { kind: 'statfs', path };
+    requireValue(
+      kind === undefined || kind === 'statfs',
+      `Unsupported disk admission source ${kind}`
+    );
+    return { kind: 'statfs', path };
   }
   if (resource === 'githubApi') {
+    requireValue(
+      kind === undefined || kind === 'github',
+      `Unsupported githubApi admission source ${kind}`
+    );
     return { kind: 'github' };
   }
-  const [kind = resource === 'ram' ? 'meminfo' : 'load5', ...rest] = raw;
-  if (kind === 'cgroup') {
+  const builtin = kind ?? (resource === 'ram' ? 'meminfo' : 'load5');
+  if (builtin === 'cgroup' && resource === 'ram') {
     return {
-      kind,
-      slice: match(rest[0], sliceName, 'admission slice'),
+      kind: builtin,
+      slice: match(args[0], sliceName, 'admission slice'),
     };
-  }
-  if (kind === 'command') {
-    requireValue(
-      rest.length > 0 &&
-        isAbsolute(rest[0]) &&
-        rest.every((part) => typeof part === 'string'),
-      `Use an absolute ${resource} admission probe`
-    );
-    return { kind, argv: rest };
   }
   requireValue(
     resource === 'ram'
-      ? kind === 'meminfo'
-      : ['load1', 'load5', 'load15'].includes(kind),
-    `Unsupported ${resource} admission source ${kind}`
+      ? builtin === 'meminfo'
+      : resource === 'cpu' && ['load1', 'load5', 'load15'].includes(builtin),
+    `Unsupported ${resource} admission source ${builtin}`
   );
-  return { kind };
+  return { kind: builtin };
 }
 
 /** A rule is `(61.8% enqueue)`, `{61.8%: enqueue, source: ...}` or explicit fields. */
-function ruleOf(resource, value, env) {
-  const prefix = `HIVE_ADMISSION_${environmentNames[resource]}`;
+function ruleOf(resource, value, env, budgetSlice) {
+  const prefix = `HIVE_ADMISSION_${environmentNames[resource] ?? resource.toUpperCase().replaceAll('-', '_')}`;
+  const builtin = defaults[resource] ?? defaults.ram;
   const rule = Array.isArray(value)
     ? { [value[0]]: value[1] }
     : typeof value === 'string'
       ? { [value]: undefined }
       : object(value ?? {}, `${resource} admission`);
+  const settings = ruleSettings(rule, resource, builtin, env, prefix);
+  return {
+    resource,
+    ...settings,
+    source: configuredRuleSource(rule, resource, env, prefix, budgetSlice),
+    ...(rule.claim === undefined
+      ? {}
+      : {
+          claim: integer(
+            rule.claim,
+            0,
+            Number.MAX_SAFE_INTEGER,
+            `${resource} claim`
+          ),
+        }),
+  };
+}
+
+function ruleSettings(rule, resource, builtin, env, prefix) {
   const key = Object.keys(rule).find((name) => percent.test(name));
   const threshold =
     rule.threshold ??
     key ??
     env[`${prefix}_THRESHOLD`] ??
-    defaults[resource].threshold / 10000;
+    builtin.threshold / 10000;
   const strategy =
     rule.strategy ??
     (key && rule[key]) ??
     env[`${prefix}_STRATEGY`] ??
-    defaults[resource].strategy;
+    builtin.strategy;
   requireValue(
     strategies.includes(strategy),
     `Unsupported ${resource} admission strategy ${strategy}`
   );
   return {
-    resource,
     threshold: basisPoints(
       typeof threshold === 'string' && !threshold.endsWith('%')
         ? Number(threshold)
@@ -133,8 +163,21 @@ function ruleOf(resource, value, env) {
       `${resource} admission threshold`
     ),
     strategy,
-    source: sourceOf(resource, rule),
   };
+}
+
+function configuredRuleSource(rule, resource, env, prefix, budgetSlice) {
+  const configuredSource = env[`${prefix}_SOURCE`];
+  const source =
+    rule.source ??
+    (configuredSource?.startsWith('[')
+      ? JSON.parse(configuredSource)
+      : configuredSource) ??
+    (budgetSlice && resource === 'ram' ? ['cgroup', budgetSlice] : undefined);
+  return sourceOf(resource, {
+    source,
+    path: rule.path ?? env[`${prefix}_PATH`],
+  });
 }
 
 function weightsOf(value) {
@@ -158,20 +201,25 @@ function weightsOf(value) {
   };
 }
 
+function admissionBlock(input, env) {
+  const fromEnv =
+    input === undefined && env.HIVE_ADMISSION_CONFIG
+      ? fromCompact(parseNotation(env.HIVE_ADMISSION_CONFIG))
+      : undefined;
+  return object(fromEnv?.admission ?? fromEnv ?? input ?? {}, 'admission');
+}
+
 /**
  * Normalise the `admission` block. Links Notation fields win over
  * `HIVE_ADMISSION_*` environment variables, which win over the defaults.
  * `HIVE_ADMISSION_CONFIG` holds the whole block when the file has none.
  */
-export function admissionConfig(input, env = process.env, { github } = {}) {
-  const fromEnv =
-    input === undefined && env.HIVE_ADMISSION_CONFIG
-      ? fromCompact(parseNotation(env.HIVE_ADMISSION_CONFIG))
-      : undefined;
-  const block = object(
-    fromEnv?.admission ?? fromEnv ?? input ?? {},
-    'admission'
-  );
+export function admissionConfig(
+  input,
+  env = process.env,
+  { github, budgetSlice } = {}
+) {
+  const block = admissionBlock(input, env);
   const mode = block.mode ?? env.HIVE_ADMISSION_MODE ?? 'fixedShare';
   requireValue(
     ['fixedShare', 'pooled'].includes(mode),
@@ -180,12 +228,26 @@ export function admissionConfig(input, env = process.env, { github } = {}) {
   if (mode === 'fixedShare') {
     return { mode };
   }
+  const custom = Object.entries(
+    object(block.resources ?? {}, 'admission resources')
+  );
+  for (const [resource] of custom) {
+    match(resource, /^[a-z][a-z0-9-]{0,30}$/, 'custom admission resource');
+    requireValue(
+      !pooledResources.includes(resource),
+      `Configure ${resource} directly in admission`
+    );
+  }
   const rules = pooledResources
     .filter(
       (resource) =>
-        Object.hasOwn(block, resource) || resource !== 'githubApi' || github
+        Object.hasOwn(block, resource) ||
+        resource !== 'githubApi' ||
+        github ||
+        env.HIVE_ADMISSION_GITHUB_API_SOURCE
     )
-    .map((resource) => ruleOf(resource, block[resource], env));
+    .map((resource) => ruleOf(resource, block[resource], env, budgetSlice))
+    .concat(custom.map(([resource, rule]) => ruleOf(resource, rule, env)));
   const minStartIntervalMs = duration(
     block.minStartInterval ?? env.HIVE_ADMISSION_MIN_START_INTERVAL ?? '60s',
     'minStartInterval'
@@ -235,7 +297,8 @@ async function cgroupMemory(read, slice) {
 
 async function commandReading(run, argv) {
   const value = JSON.parse(await run(argv[0], argv.slice(1)));
-  return { used: value.used, total: value.total };
+  const { used, total, observedAt, activeJobs } = value;
+  return { used, total, observedAt, activeJobs };
 }
 
 const readers = {
@@ -263,6 +326,20 @@ const readers = {
   },
 };
 
+function validateReading(resource, reading) {
+  requireValue(
+    Number.isFinite(reading.used) &&
+      Number.isFinite(reading.total) &&
+      reading.used >= 0 &&
+      reading.total > 0 &&
+      (reading.observedAt === undefined ||
+        Number.isFinite(reading.observedAt)) &&
+      (reading.activeJobs === undefined ||
+        (Number.isSafeInteger(reading.activeJobs) && reading.activeJobs >= 0)),
+    `Invalid ${resource} reading`
+  );
+}
+
 /** Read `{used, total, observedAt}` for every pooled rule. */
 export async function pooledReadings(admission, dependencies = {}) {
   const {
@@ -280,14 +357,11 @@ export async function pooledReadings(admission, dependencies = {}) {
       const reading = await readers[
         source.kind.startsWith('load') ? 'load' : source.kind
       ](source, { read, statfs, run, cpus, githubUsage });
-      requireValue(
-        Number.isFinite(reading.used) &&
-          Number.isFinite(reading.total) &&
-          reading.used >= 0 &&
-          reading.total > 0,
-        `Invalid ${resource} reading`
-      );
-      readings[resource] = { ...reading, observedAt: now() };
+      validateReading(resource, reading);
+      readings[resource] = {
+        ...reading,
+        observedAt: reading.observedAt ?? now(),
+      };
     } catch (error) {
       errors[resource] = error.message;
     }
@@ -310,7 +384,7 @@ export function throttled(used, total, threshold) {
   return used * 10000 >= threshold * total;
 }
 
-function reserved(admission, resource, reading, leases) {
+function reserved(admission, rule, reading, leases) {
   return leases
     .filter(
       (lease) =>
@@ -319,7 +393,9 @@ function reserved(admission, resource, reading, leases) {
     )
     .reduce(
       (total, lease) =>
-        total + (lease.weight ?? 1) * claimOf(resource, lease.limits),
+        total +
+        (lease.weight ?? 1) *
+          (rule.claim ?? claimOf(rule.resource, lease.limits) ?? 0),
       0
     );
 }
@@ -343,8 +419,7 @@ function verdict(admission, readings, errors, leases, now, maxAgeMs) {
         errors[rule.resource] ?? 'Missing or stale pooled admission reading';
       continue;
     }
-    const used =
-      reading.used + reserved(admission, rule.resource, reading, leases);
+    const used = reading.used + reserved(admission, rule, reading, leases);
     if (!throttled(used, reading.total, rule.threshold)) {
       continue;
     }
@@ -415,7 +490,11 @@ export function selectPooled({
         .join('; ');
       continue;
     }
-    if (state.solo.length && running.length) {
+    if (
+      state.solo.length &&
+      (running.length ||
+        Object.values(readings).some(({ activeJobs }) => activeJobs > 0))
+    ) {
       hold(state.solo, jobs.length - index);
       break;
     }
@@ -447,7 +526,12 @@ export function localMetrics(status) {
     '# HELP hive_local_queued_jobs Jobs held back by pooled admission, by blocking resource.',
     '# TYPE hive_local_queued_jobs gauge',
   ];
-  for (const resource of [...pooledResources, 'minStartInterval']) {
+  const resources = new Set([
+    ...pooledResources,
+    'minStartInterval',
+    ...Object.keys(report.queued ?? {}),
+  ]);
+  for (const resource of resources) {
     lines.push(
       `hive_local_queued_jobs{resource="${resource}"} ${report.queued?.[resource] ?? 0}`
     );

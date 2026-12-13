@@ -270,6 +270,45 @@ describe('pooled admission thresholds', () => {
 });
 
 describe('pooled admission probes', () => {
+  it('uses custom resource reservations and rejects stale probe timestamps', async () => {
+    const config = admissionConfig(
+      {
+        mode: 'pooled',
+        minStartInterval: 0,
+        resources: { 'build-cache': { threshold: '60%', claim: 20 } },
+      },
+      { HIVE_ADMISSION_BUILD_CACHE_SOURCE: '["command","/probe"]' }
+    );
+    const rule = config.rules.find(
+      ({ resource }) => resource === 'build-cache'
+    );
+    const admission = { ...config, rules: [rule], settleMs: 100 };
+    const { readings, errors } = await pooledReadings(admission, {
+      run: async () => '{"used":40,"total":100,"observedAt":1000}',
+      now: () => 1010,
+    });
+    assert.deepEqual(errors, {});
+    assert.equal(readings['build-cache'].observedAt, 1000);
+    const jobs = ['first', 'second'].map((id) => ({
+      id,
+      weight: 1,
+      limits: {},
+      options: [{ node: 'one' }],
+    }));
+    const select = (now) =>
+      selectPooled({
+        admission,
+        readings,
+        jobs,
+        leases: [],
+        now,
+        maxAgeMs: 50,
+      });
+    assert.equal(select(1010).selected.length, 1);
+    assert.deepEqual(select(1010).queued, { 'build-cache': 1 });
+    assert.deepEqual(select(1100).queued, { 'build-cache': 2 });
+  });
+
   it('reads cgroup memory against MemoryHigh and falls back to MemoryMax', async () => {
     const files = {
       '/sys/fs/cgroup/system.slice/system-ci.slice/memory.current': '400\n',
@@ -388,6 +427,7 @@ describe('pooled admission in the local controller', () => {
       };
       const opts = {
         once: true,
+        acquireLock: async () => async () => {},
         now: () => clock,
         env: {},
         run: async (command, [resource]) =>

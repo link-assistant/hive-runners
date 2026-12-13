@@ -1,4 +1,5 @@
 import { isAbsolute } from 'node:path';
+import { hostBudgetConfig } from '../budget.js';
 import {
   githubScope,
   gitlabScope,
@@ -330,6 +331,7 @@ export function localConfig(input, env = process.env) {
     pools,
     routing,
     admission: admissionConfig(config.admission, env, {
+      budgetSlice: hostBudgetConfig(config.hostBudget)?.slice,
       github: Object.values(pools).some(
         ({ platform }) => platform === 'github'
       ),

@@ -276,6 +276,7 @@ async function k3s(directory) {
       '--kubeconfig-update-default=false',
       '--kubeconfig-switch-context=false',
       '--timeout=90s',
+      '--agents=2',
       '--api-port=127.0.0.1:6550',
       '--image=rancher/k3s:v1.35.0-k3s1@sha256:10464930d9bad0c06aef9830e84cd4019c24ed44d5eab594efb7416119097248',
       '--k3s-arg=--disable=traefik,servicelb,metrics-server@server:0',
@@ -284,7 +285,9 @@ async function k3s(directory) {
       mode: 0o600,
     });
     await k3dCmd(['image', 'import', image, '--cluster', cluster]);
-    await kubeWorkers(directory, kubectl, 1, 'k3s');
+    await kubeWorkers(directory, kubectl, 3, 'k3s');
+    const { verifyClasses } = await import('./k3s-runner-classes.mjs');
+    await verifyClasses(directory, kubectl, image);
   } finally {
     await k3dCmd(['cluster', 'delete', cluster]);
   }
