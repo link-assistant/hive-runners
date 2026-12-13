@@ -54,7 +54,10 @@ export const hostDockerEntrypoint = [
   'ACTIONS_RUNNER_INPUT_JITCONFIG="$("$node" -e "$HIVE_JIT_REWRITE" "$ACTIONS_RUNNER_INPUT_JITCONFIG" "$work")"',
   'export ACTIONS_RUNNER_INPUT_JITCONFIG',
   'unset HIVE_JIT_REWRITE',
-  'exec /home/runner/run.sh',
+  'HIVE_REAL_DOCKER="$(command -v docker)"',
+  'export HIVE_REAL_DOCKER',
+  'export PATH="/opt/hive/bin:$PATH" HIVE_JOB_STATE="$work/.hive-job"',
+  'exec flock --shared "$work/.hive-live" /home/runner/run.sh',
 ].join('\n');
 
 function hostDockerSpec(pool) {
@@ -72,17 +75,29 @@ function hostDockerSpec(pool) {
         hostPath: { path: '/var/run/docker.sock', type: 'Socket' },
       },
       { name: 'work', hostPath: { path: hostWorkRoot, type: 'Directory' } },
+      {
+        name: 'host-operations',
+        hostPath: {
+          path: '/usr/local/lib/hive-runners/bin',
+          type: 'Directory',
+        },
+      },
     ],
   };
 }
 
-function hostDockerContainer() {
+function hostDockerContainer(pool) {
   return {
     command: ['/bin/bash', '-c', hostDockerEntrypoint],
     env: [
       { name: 'DOCKER_HOST', value: 'unix:///var/run/docker.sock' },
       { name: 'HIVE_WORK_ROOT', value: hostWorkRoot },
       { name: 'HIVE_JIT_REWRITE', value: jitRewrite },
+      { name: 'HIVE_CGROUP_PARENT', value: pool.cgroupParent ?? '' },
+      {
+        name: 'ACTIONS_RUNNER_HOOK_JOB_STARTED',
+        value: '/opt/hive/bin/job-start',
+      },
       {
         name: 'POD_NAME',
         valueFrom: { fieldRef: { fieldPath: 'metadata.name' } },
@@ -91,6 +106,7 @@ function hostDockerContainer() {
     volumeMounts: [
       { name: 'docker-socket', mountPath: '/var/run/docker.sock' },
       { name: 'work', mountPath: hostWorkRoot },
+      { name: 'host-operations', mountPath: '/opt/hive/bin', readOnly: true },
     ],
   };
 }
@@ -118,7 +134,7 @@ function podSpec(pool, kubernetes, docker) {
 
 function containerExtras(pool, kubernetes) {
   if (pool.containerMode === 'hostDocker') {
-    return hostDockerContainer();
+    return hostDockerContainer(pool);
   }
   return kubernetes
     ? {
@@ -196,16 +212,50 @@ export function scaleSets(pool, { machine, nodes = [] } = {}) {
         { ...set, labels: machine ? [...set.labels, machine] : set.labels },
       ];
     }
-    return nodes.map((node) => ({
+    const share = (total, index) =>
+      Math.floor(total / nodes.length) + Number(index < total % nodes.length);
+    return nodes.map((node, index) => ({
       ...set,
       name: `${set.name}-${node}`,
       release: `${set.release}-${node}`,
       labels: [`${set.name}-${node}`, ...set.labels, node],
       node,
-      min: Math.ceil(set.min / nodes.length),
-      max: Math.ceil(set.max / nodes.length),
+      min: pool.classes
+        ? share(set.min, index)
+        : Math.ceil(set.min / nodes.length),
+      max: pool.classes
+        ? share(set.max, index)
+        : Math.ceil(set.max / nodes.length),
     }));
   });
+}
+
+function runnerPlacement(pool, set) {
+  return {
+    ...(set.priorityClassName
+      ? { priorityClassName: set.priorityClassName }
+      : {}),
+    ...(pool.packing === 'mostAllocated'
+      ? { schedulerName: mostAllocatedScheduler }
+      : {}),
+    ...(set.node
+      ? { nodeSelector: { 'kubernetes.io/hostname': set.node } }
+      : {}),
+    ...(pool.profile === 'k3s' && pool.packing !== 'mostAllocated' && !set.node
+      ? {
+          topologySpreadConstraints: [
+            {
+              maxSkew: 1,
+              topologyKey: 'kubernetes.io/hostname',
+              whenUnsatisfiable: 'ScheduleAnyway',
+              labelSelector: {
+                matchLabels: { 'hive-runners.net/scale-set': set.name },
+              },
+            },
+          ],
+        }
+      : {}),
+  };
 }
 
 export function arcValues(
@@ -245,15 +295,7 @@ export function arcValues(
       },
       spec: {
         automountServiceAccountToken: kubernetes,
-        ...(set.priorityClassName
-          ? { priorityClassName: set.priorityClassName }
-          : {}),
-        ...(pool.packing === 'mostAllocated'
-          ? { schedulerName: mostAllocatedScheduler }
-          : {}),
-        ...(set.node
-          ? { nodeSelector: { 'kubernetes.io/hostname': set.node } }
-          : {}),
+        ...runnerPlacement(pool, set),
         ...podSpec(pool, kubernetes, docker),
         containers: [
           {

@@ -16,7 +16,11 @@ export function k3sVariables(cluster, pool) {
   return {
     hive_container_mode: pool.containerMode ?? 'process',
     ...(pool.containerMode === 'hostDocker'
-      ? { hive_docker_gid: pool.dockerGid, hive_work_root: hostWorkRoot }
+      ? {
+          hive_docker_gid: pool.dockerGid,
+          hive_work_root: hostWorkRoot,
+          hive_operations_budget: pool.cgroupParent ?? '',
+        }
       : {}),
     hive_minimum: sizing([pool]).minimum,
     ...(cluster.version

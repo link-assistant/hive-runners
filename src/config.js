@@ -1,9 +1,11 @@
 import { isIP } from 'node:net';
 import { URL } from 'node:url';
 import { classSettings } from './classes.js';
+import { hostBudgetConfig } from './budget.js';
 import { clusterConfig } from './cluster.js';
 import { checkLabelOverlap, labelSettings } from './labels.js';
 import { readData, parseNotation } from './notation.js';
+import { persistentPool } from './persistent.js';
 import { fits, jobOverhead, sizing } from './resources.js';
 import { integer, requireValue } from './validation.js';
 
@@ -571,7 +573,7 @@ function table(input, normalize, ...args) {
   );
 }
 
-function validateFleet(pools, providers) {
+function validateFleet(pools, providers, persistentPools) {
   for (const [name, provider] of Object.entries(providers)) {
     const reserved = Object.values(pools)
       .filter((pool) => pool.provider === name)
@@ -584,7 +586,10 @@ function validateFleet(pools, providers) {
       `Reserved machines exceed the cap for ${name}`
     );
   }
-  const entries = Object.values(pools).flatMap((pool) =>
+  const entries = [
+    ...Object.values(pools),
+    ...Object.values(persistentPools),
+  ].flatMap((pool) =>
     poolRepositories(pool).flatMap((repository) =>
       scaleSetsOf(pool).map((set) => ({
         name: set.name,
@@ -700,7 +705,45 @@ export function validateConfig(input) {
   requireValue(input.version === 1, 'Configuration version must be 1');
   const providers = table(input.providers, providerConfig);
   const cluster = clusterConfig(input.cluster);
-  const pools = table(input.pools, poolConfig, providers, cluster);
+  const hostBudget = hostBudgetConfig(input.hostBudget);
+  const definitions = {
+    ...object(input.pool ?? {}, 'pool'),
+    ...object(input.pools ?? {}, 'pools'),
+  };
+  const declared = Object.entries(definitions);
+  requireValue(
+    declared.every(([, pool]) =>
+      [undefined, 'persistent'].includes(pool?.kind)
+    ),
+    'Unknown pool kind'
+  );
+  const pools = table(
+    Object.fromEntries(
+      declared.filter(([, pool]) => pool?.kind !== 'persistent')
+    ),
+    poolConfig,
+    providers,
+    cluster
+  );
+  const persistentPools = table(
+    {
+      ...object(input.persistentPools ?? {}, 'persistent pools'),
+      ...Object.fromEntries(
+        declared.filter(([, pool]) => pool?.kind === 'persistent')
+      ),
+    },
+    persistentPool
+  );
+  for (const [name, pool] of Object.entries(persistentPools)) {
+    requireValue(!Object.hasOwn(pools, name), `Pool ${name} is defined twice`);
+    requireValue(
+      !hostBudget ||
+        !pool.slice ||
+        pool.slice === hostBudget.slice ||
+        pool.slice.startsWith(`${hostBudget.slice.slice(0, -6)}-`),
+      `Persistent pool ${name} must use a slice within ${hostBudget?.slice}`
+    );
+  }
   requireValue(
     cluster.kind !== 'k3s' ||
       (Object.keys(pools).length === 1 &&
@@ -714,7 +757,7 @@ export function validateConfig(input) {
     'Each paid account needs its own pool'
   );
   validateSpareHosts(pools, paidPools);
-  validateFleet(pools, providers);
+  validateFleet(pools, providers, persistentPools);
   const prefix = match(
     input.prefix ?? 'hive',
     /^[a-z][a-z0-9-]{0,11}$/,
@@ -725,7 +768,9 @@ export function validateConfig(input) {
     prefix,
     providers,
     ...(cluster.kind === 'k3s' ? { cluster } : {}),
+    ...(hostBudget ? { hostBudget } : {}),
     pools,
+    ...(Object.keys(persistentPools).length ? { persistentPools } : {}),
     accounts,
   };
 }

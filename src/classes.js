@@ -99,7 +99,11 @@ function oneClass(input, name, context) {
     min,
     max,
     autoMax: computed,
-    priority: integer(input.priority ?? 0, 0, 1000000000, `${label} priority`),
+    ...(input.priority === undefined
+      ? {}
+      : {
+          priority: integer(input.priority, 0, 1000000000, `${label} priority`),
+        }),
     scaleSet,
     priorityClassName: `hive-${scaleSet}`,
     ...labelSettings(
@@ -186,7 +190,7 @@ export function priorityClasses(pool) {
       name: runnerClass.priorityClassName,
       labels: { 'hive-runners.net/pool': pool.label },
     },
-    value: runnerClass.priority,
+    value: runnerClass.priority ?? 0,
     preemptionPolicy: 'Never',
     globalDefault: false,
     description: `Hive Runners class ${runnerClass.name} of pool ${pool.label}; never evicts running jobs`,

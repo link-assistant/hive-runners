@@ -135,7 +135,9 @@ describe('runner classes', () => {
       values.template.spec.containers[0].resources.requests.cpu
     );
   });
+});
 
+describe('runner class scheduling and labels', () => {
   it('creates non-preempting priority classes and class scale sets', async () => {
     const pool = (await loadConfig(example)).pools.ci;
     const classes = priorityClasses(pool);
@@ -293,6 +295,7 @@ describe('host Docker mode', () => {
       [
         { path: '/var/run/docker.sock', type: 'Socket' },
         { path: '/var/lib/hive-runners/work', type: 'Directory' },
+        { path: '/usr/local/lib/hive-runners/bin', type: 'Directory' },
       ]
     );
     const [container] = spec.containers;
@@ -368,7 +371,8 @@ describe('host Docker mode', () => {
       await symlink(process.execPath, join(root, 'externals/node20/bin/node'));
       await writeFile(
         join(root, 'run.sh'),
-        'printf %s "$ACTIONS_RUNNER_INPUT_JITCONFIG"'
+        '#!/bin/sh\nprintf %s "$ACTIONS_RUNNER_INPUT_JITCONFIG"',
+        { mode: 0o700 }
       );
       const jit = Buffer.from(
         JSON.stringify({
@@ -380,9 +384,7 @@ describe('host Docker mode', () => {
           .filter(({ value }) => value)
           .map(({ name, value }) => [name, value])
       );
-      const script = container.command[2]
-        .replaceAll('/home/runner', root)
-        .replace('exec ', 'exec /bin/sh ');
+      const script = container.command[2].replaceAll('/home/runner', root);
       const output = execFileSync('/bin/sh', ['-c', script], {
         env: {
           ...env,
@@ -403,14 +405,14 @@ describe('host Docker mode', () => {
   });
 });
 
-describe('k3s clusters', () => {
-  const nodes = {
-    'node-1': { pool: 'ci', ip: '192.0.2.1', knownHosts: 'node-1 key' },
-    'node-2': { pool: 'ci', ip: '192.0.2.2', user: 'ops' },
-    'node-3': { pool: 'ci', ip: '192.0.2.3' },
-    'node-4': { pool: 'ci', ip: '192.0.2.4', knownHosts: 'node-4 key' },
-  };
+const nodes = {
+  'node-1': { pool: 'ci', ip: '192.0.2.1', knownHosts: 'node-1 key' },
+  'node-2': { pool: 'ci', ip: '192.0.2.2', user: 'ops' },
+  'node-3': { pool: 'ci', ip: '192.0.2.3' },
+  'node-4': { pool: 'ci', ip: '192.0.2.4', knownHosts: 'node-4 key' },
+};
 
+describe('k3s cluster configuration', () => {
   it('validates the cluster section', () => {
     assert.deepEqual(clusterConfig(undefined), { kind: 'minikube', nodes: 1 });
     assert.deepEqual(clusterConfig({ kind: 'k3s', server: 'a' }), {
@@ -499,7 +501,9 @@ describe('k3s clusters', () => {
     );
     assert.equal(variables.hive_k3s_version, undefined);
   });
+});
 
+describe('k3s cluster operations', () => {
   it('runs the k3s playbook with the deploy or reset tag', async () => {
     const config = await loadConfig(example);
     const calls = [];

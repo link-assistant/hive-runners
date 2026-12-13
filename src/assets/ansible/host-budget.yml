@@ -1,0 +1,18 @@
+---
+- name: Apply the live host CI budget
+  hosts: all
+  become: true
+  gather_facts: false
+  tags: [deploy]
+  tasks:
+    - name: Apply managed slice properties without restarting services
+      ansible.builtin.script:
+        cmd: host-budget.py
+        executable: /usr/bin/python3
+      environment:
+        HIVE_BUDGET: >-
+          {{ {'slice': hive_budget_slice, 'properties': hive_budget_properties,
+              'runnerSlice': hive_budget_runner_slice | default(''),
+              'runnerProperties': hive_budget_runner_properties | default({})} | to_json }}
+      register: hive_budget_result
+      changed_when: "'changed' in hive_budget_result.stdout_lines"

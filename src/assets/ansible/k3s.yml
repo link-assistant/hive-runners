@@ -48,6 +48,11 @@
             owner: '1001'
             group: '1001'
             mode: '0755'
+        - name: Install managed Docker job services
+          ansible.builtin.include_tasks:
+            file: host-operations.yml
+            apply:
+              tags: [deploy]
     - name: Read host capacity and free disk space
       tags: [deploy]
       ansible.builtin.shell: |

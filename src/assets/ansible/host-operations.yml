@@ -1,0 +1,86 @@
+---
+- name: Start Docker for trusted host jobs
+  ansible.builtin.systemd:
+    name: docker.service
+    state: started
+    enabled: true
+- name: Check that Docker supports the configured host slice
+  when: hive_operations_budget | default('') | length > 0
+  ansible.builtin.command:
+    argv:
+      [
+        docker,
+        info,
+        --format,
+        '{% raw %}{{.CgroupDriver}} {{.CgroupVersion}}{% endraw %}',
+      ]
+  register: hive_operations_driver
+  changed_when: false
+  failed_when: hive_operations_driver.rc != 0 or hive_operations_driver.stdout != 'systemd 2'
+- name: Create the host operations program directory
+  ansible.builtin.file:
+    path: /usr/local/lib/hive-runners/bin
+    state: directory
+    mode: '0755'
+- name: Install the host operations program
+  ansible.builtin.copy:
+    src: host-operations.py
+    dest: /usr/local/lib/hive-runners/host-operations.py
+    mode: '0644'
+- name: Install the GitHub runner Docker adapter
+  ansible.builtin.copy:
+    src: host-docker.sh
+    dest: '/usr/local/lib/hive-runners/bin/{{ item }}'
+    mode: '0755'
+  loop: [docker, job-start]
+- name: Install the telemetry and cleanup services
+  ansible.builtin.copy:
+    dest: '/etc/systemd/system/hive-runners-{{ item.name }}.service'
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Hive Runners {{ item.name }}
+      After=docker.service
+      Requires=docker.service
+      [Service]
+      Type={{ item.type }}
+      ExecStart=/usr/bin/python3 /usr/local/lib/hive-runners/host-operations.py {{ item.name }}
+      {% if item.type == 'simple' %}
+      Restart=always
+      RestartSec=5s
+      [Install]
+      WantedBy=multi-user.target
+      {% endif %}
+  loop:
+    - { name: telemetry, type: simple }
+    - { name: cleanup, type: oneshot }
+    - { name: volumes, type: oneshot }
+  register: hive_operations_services
+- name: Install the container, network and volume cleanup timers
+  ansible.builtin.copy:
+    dest: '/etc/systemd/system/hive-runners-{{ item.name }}.timer'
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Hive Runners {{ item.name }} timer
+      [Timer]
+      OnBootSec={{ item.period }}
+      OnUnitActiveSec={{ item.period }}
+      [Install]
+      WantedBy=timers.target
+  loop:
+    - { name: cleanup, period: 15min }
+    - { name: volumes, period: 1h }
+  register: hive_operations_timers
+- name: Enable the host operations services and timers
+  ansible.builtin.systemd:
+    daemon_reload: '{{ hive_operations_services.changed or hive_operations_timers.changed }}'
+    name: '{{ item }}'
+    state: started
+    enabled: true
+  loop:
+    [
+      hive-runners-telemetry.service,
+      hive-runners-cleanup.timer,
+      hive-runners-volumes.timer,
+    ]
