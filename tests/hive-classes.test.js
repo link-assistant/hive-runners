@@ -76,6 +76,12 @@ describe('runner classes', () => {
     const encoded = parseNotation(formatNotation(raw));
     assert.deepEqual(validateConfig(encoded), validateConfig(raw));
     const plan = capacityPlan(await loadConfig(example));
+    assert.deepEqual(plan.ci.minimum, {
+      cpuMillis: 6000,
+      memoryMiB: 12288,
+      diskMiB: 102400,
+      gpus: 0,
+    });
     assert.equal(plan.ci.classes.light.max, 16);
     assert.equal(plan.ci.classes.heavy.cpuLimit, 4000);
     assert.equal(plan.ci.classes.heavy.priority, 100);
@@ -546,6 +552,7 @@ describe('k3s cluster configuration', () => {
     const variables = k3sVariables(config.cluster, config.pools.ci);
     assert.equal(variables.hive_container_mode, 'hostDocker');
     assert.equal(variables.hive_work_root, '/var/lib/hive-runners/work');
+    assert.deepEqual(variables.hive_minimum, capacityPlan(config).ci.minimum);
     assert.deepEqual(variables.hive_scheduler_config, schedulerConfiguration());
     assert.equal(
       variables.hive_scheduler_config.profiles[1].schedulerName,

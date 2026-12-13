@@ -25,10 +25,14 @@ export function machineResources(pool) {
 
 export function sizing(pools) {
   const cluster = sumResources(pools.map(machineResources));
-  const minimum = sumResources([
-    cluster,
-    { cpuMillis: 1000, memoryMiB: 1024, diskMiB: 4096, gpus: 0 },
-  ]);
+  // k3s runs directly on each node. The pool already includes its node reserve.
+  const minimum =
+    pools.length === 1 && pools[0].profile === 'k3s'
+      ? cluster
+      : sumResources([
+          cluster,
+          { cpuMillis: 1000, memoryMiB: 1024, diskMiB: 4096, gpus: 0 },
+        ]);
   const recommended = {
     cpuMillis: Math.max(6000, minimum.cpuMillis + 1000),
     memoryMiB: Math.max(12288, minimum.memoryMiB + 2048),
