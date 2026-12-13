@@ -126,6 +126,33 @@ class HostOperationsTest(unittest.TestCase):
         self.assertEqual(record["oomKill"], 3)
         self.assertTrue(record["infrastructureOom"])
 
+    def test_kernel_oom_uses_the_container_and_limit_cgroup(self):
+        container = "a" * 64
+        parent = "/system.slice/system-ci.slice"
+        scope = f"{parent}/docker-{container}.scope"
+        for limiting_group, infrastructure in ((parent, True), (scope, False)):
+            message = (
+                f"oom-kill:constraint=CONSTRAINT_MEMCG,oom_memcg={limiting_group},"
+                f"task_memcg={scope}/worker,task=postgres"
+            )
+            self.assertEqual(operations.ancestor_oom(message, container), infrastructure)
+            self.assertFalse(operations.ancestor_oom(message, "b" * 64))
+        global_oom = f"oom-kill:constraint=CONSTRAINT_NONE,task_memcg={scope},task=postgres"
+        self.assertTrue(operations.ancestor_oom(global_oom, container))
+
+    def test_grafana_metric_names_match_the_export(self):
+        with tempfile.TemporaryDirectory() as root:
+            metrics = Path(root) / "jobs.prom"
+            record = {"repository": "org/repo", "run": "12", "attempt": "1", "job": "build",
+                      "runner": "node-1", "owner": "example", "peakAnonBytes": 2048, "oomKill": 2}
+            with patch.object(operations, "METRICS", metrics):
+                operations.export_metrics({"example": record})
+            relative = Path(__file__).parents[2] / "charts" / "hive-runners" / "dashboards" / "fleet.json"
+            dashboard = json.loads(relative.read_text())
+            for name, value in (("hive_job_peak_anon_memory_bytes", 2048), ("hive_job_oom_kill", 2)):
+                self.assertIn(name, [target["expr"] for panel in dashboard["panels"] for target in panel.get("targets", [])])
+                self.assertRegex(metrics.read_text(), rf'{name}\{{.*job="build".*\}} {value}\n')
+
 
 if __name__ == "__main__":
     unittest.main()

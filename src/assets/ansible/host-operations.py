@@ -136,12 +136,12 @@ def cleanup(kinds):
 def cgroup_counts(container):
     pid = container["State"].get("Pid", 0)
     if not pid:
-        return 0, False
+        return 0, 0
     try:
         path = Path(f"/proc/{pid}/cgroup").read_text()
         relative = next(line[4:] for line in path.splitlines() if line.startswith("0::/"))
         if ".." in Path(relative).parts:
-            return 0, False
+            return 0, 0
         group = CGROUP / relative
         stat = dict(line.split() for line in (group / "memory.stat").read_text().splitlines())
         events = dict(line.split() for line in (group / "memory.events").read_text().splitlines())
@@ -197,6 +197,41 @@ def observe(records):
         save(record)
 
 
+def ancestor_oom(messages, container_id):
+    """Distinguish parent and system-wide OOM from a job container's own limit."""
+    for line in messages.splitlines():
+        if "oom-kill:" not in line:
+            continue
+        victim = re.search(r"task_memcg=([^,]+)", line)
+        if not victim:
+            continue
+        scope = next(
+            (path for path in (Path(victim[1]), *Path(victim[1]).parents)
+             if path.name in (container_id, f"docker-{container_id}.scope")),
+            None,
+        )
+        if scope is None:
+            continue
+        limit = re.search(r"(?:^|,)oom_memcg=([^,]+)", line)
+        if limit and Path(limit[1]) in scope.parents:
+            return True
+        if "constraint=CONSTRAINT_NONE," in line:
+            return True
+    return False
+
+
+def kernel_oom(container_id, seconds):
+    try:
+        messages = subprocess.check_output(
+            ["journalctl", "--dmesg", "--quiet", "--output=cat", "--lines=200",
+             "--since", f"@{seconds - 5}", "--until", f"@{seconds + 1}"],
+            text=True, timeout=5,
+        )
+        return ancestor_oom(messages, container_id)
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def receive_oom_events(events):
     # A Docker OOM event survives even when the cgroup disappears between samples.
     with subprocess.Popen(
@@ -214,8 +249,11 @@ def receive_oom_events(events):
                     containers = list(inspect("container", [event["Actor"]["ID"]]))
                 except (KeyError, RuntimeError):
                     containers = []
-                infra = bool(containers) and containers[0]["HostConfig"]["Memory"] == 0
-                events.put((initial, event["Actor"]["ID"], infra, event["time"] * 1000))
+                container_id, seconds = event["Actor"]["ID"], event["time"]
+                infra = (
+                    bool(containers) and containers[0]["HostConfig"]["Memory"] == 0
+                ) or kernel_oom(container_id, seconds)
+                events.put((initial, container_id, infra, seconds * 1000))
         raise RuntimeError("Docker event stream ended")
 
 

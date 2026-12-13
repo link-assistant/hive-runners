@@ -5,7 +5,7 @@ import { requireValue } from '../config.js';
 import { githubClient } from '../github.js';
 import { gitlabClient } from '../gitlab.js';
 import { HttpError } from '../http.js';
-import { matchesLabels } from '../labels.js';
+import { labelList, matchesLabels } from '../labels.js';
 
 async function credential(path) {
   requireValue(
@@ -51,16 +51,25 @@ const demandOf = (job, labels) => ({
   labels: labels.filter((label) => typeof label === 'string'),
 });
 
-// The JIT runner carries the pool labels and, with hostLabel, the node name.
-export function runnerLabels(pool, lease) {
-  return pool.hostLabel ? [...pool.labels, lease.node] : pool.labels;
+function poolLabels(pool) {
+  if (pool.platform !== 'github') {
+    return pool.labels;
+  }
+  const os = { linux: 'Linux', darwin: 'macOS', windows: 'Windows' }[pool.os];
+  const arch = { amd64: 'X64', arm64: 'ARM64' }[pool.arch];
+  return labelList([...pool.labels, 'self-hosted', os, arch]);
 }
 
-function accepts(pool, labels, nodes) {
-  const offered = pool.hostLabel ? [...pool.labels, ...nodes] : pool.labels;
-  return matchesLabels(labels, offered, {
-    implicit: pool.platform === 'github',
-  });
+// Supply the labels to GitHub explicitly when obtaining the JIT registration.
+export function runnerLabels(pool, lease) {
+  const labels = poolLabels(pool);
+  return pool.hostLabel ? [...labels, lease.node] : labels;
+}
+
+function accepts(pool, labels) {
+  return pool.nodes.some((node) =>
+    matchesLabels(labels, runnerLabels(pool, { node }), { implicit: false })
+  );
 }
 
 async function deleteMatching(records, lease, remove, nameField) {
@@ -92,10 +101,7 @@ function githubProvider(client, pool) {
           pool.scope,
           Number(run)
         )) {
-          if (
-            job.status === 'queued' &&
-            accepts(pool, job.labels, pool.nodes)
-          ) {
+          if (job.status === 'queued' && accepts(pool, job.labels)) {
             queued.push(demandOf(job, job.labels));
           }
         }
@@ -136,7 +142,7 @@ function gitlabProvider(client, pool) {
           (job) =>
             job.status === 'pending' &&
             !job.runner &&
-            accepts(pool, job.tag_list, pool.nodes)
+            accepts(pool, job.tag_list)
         )
         .map((job) => demandOf(job, job.tag_list));
     },

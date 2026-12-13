@@ -64,7 +64,7 @@ jobs:
       matrix:
         backend: [swarm, swarm-distributed, kind, minikube, k3s]
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-    timeout-minutes: 8
+    timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.ref }}-linux-${{ matrix.backend }}-${{ matrix.os }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && 'sync') || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
@@ -120,7 +120,7 @@ jobs:
       - name: Install dependencies for the ARC template probe
         if: matrix.backend == 'k3s'
         shell: bash
-        run: npm ci --no-audit
+        run: bash scripts/run-with-budget-warning.sh 80 "ARC template probe dependencies" npm ci --no-audit
       - name: Verify worker placement and live limits
         shell: bash
         env:

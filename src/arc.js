@@ -111,7 +111,13 @@ function hostDockerContainer(pool) {
   };
 }
 
-function podSpec(pool, kubernetes, docker) {
+function jobPolicyName(set) {
+  return set.priorityClassName || set.node
+    ? `hive-job-policy-${set.name}`
+    : 'hive-job-policy';
+}
+
+function podSpec(pool, set, kubernetes, docker) {
   if (pool.containerMode === 'hostDocker') {
     return hostDockerSpec(pool);
   }
@@ -124,7 +130,7 @@ function podSpec(pool, kubernetes, docker) {
           volumes: [
             {
               name: 'hive-job-policy',
-              configMap: { name: 'hive-job-policy' },
+              configMap: { name: jobPolicyName(set) },
             },
           ],
         }
@@ -296,7 +302,7 @@ export function arcValues(
       spec: {
         automountServiceAccountToken: kubernetes,
         ...runnerPlacement(pool, set),
-        ...podSpec(pool, kubernetes, docker),
+        ...podSpec(pool, set, kubernetes, docker),
         containers: [
           {
             name: 'runner',
@@ -325,8 +331,42 @@ export function arcScaleSets(pool, group, drained = false, options = {}) {
   }));
 }
 
+function arcJobPolicies(pool, options) {
+  return scaleSets(pool, options).map((set) => {
+    const { priorityClassName, schedulerName, nodeSelector } = runnerPlacement(
+      pool,
+      set
+    );
+    return {
+      name: jobPolicyName(set),
+      template: {
+        metadata: { labels: { 'hive-runners.net/workload': 'job' } },
+        spec: {
+          priorityClassName,
+          schedulerName,
+          nodeSelector,
+          automountServiceAccountToken: false,
+          enableServiceLinks: false,
+          securityContext: seccomp,
+          containers: [
+            {
+              name: '$job',
+              resources: runnerResources(set, false),
+              securityContext: {
+                allowPrivilegeEscalation: false,
+                capabilities: { drop: ['NET_RAW'] },
+              },
+            },
+          ],
+        },
+      },
+    };
+  });
+}
+
 function runnerVariables(pool, { group, drained, machine, nodes, minimum }) {
   const gitlab = pool.platform === 'gitlab';
+  const placement = { machine, nodes };
   const profile = pool.profile ?? 'minikube';
   const kubeconfig =
     profile === 'minikube' || profile === 'k3s'
@@ -340,11 +380,11 @@ function runnerVariables(pool, { group, drained, machine, nodes, minimum }) {
         }
       : {
           hive_arc_version: pool.arcVersion,
-          hive_arc_scale_sets: arcScaleSets(pool, group, drained, {
-            machine,
-            nodes,
-          }),
+          hive_arc_scale_sets: arcScaleSets(pool, group, drained, placement),
           hive_priority_classes: priorityClasses(pool),
+          ...(pool.containerMode === 'kubernetes-novolume'
+            ? { hive_arc_job_policies: arcJobPolicies(pool, placement) }
+            : {}),
         }),
     hive_platform: gitlab ? 'gitlab' : 'github',
     ...(gitlab
@@ -363,7 +403,6 @@ function runnerVariables(pool, { group, drained, machine, nodes, minimum }) {
     hive_gpu_count: machineResources(pool).gpus,
     hive_minimum: minimum,
     hive_disk_mib: pool.diskMiB,
-    hive_job_resources: k8sResources(pool.job),
     hive_minikube_cpus: pool.cpus,
     hive_minikube_memory: pool.memoryMiB,
     hive_container_mode: pool.containerMode ?? 'process',

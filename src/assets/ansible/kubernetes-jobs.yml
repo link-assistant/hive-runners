@@ -73,29 +73,17 @@
       {% endfor %}
 - name: Install the tokenless ARC job and action pod template
   when: hive_platform == 'github'
+  loop: '{{ hive_arc_job_policies | default([]) }}'
+  loop_control:
+    label: '{{ item.name }}'
   ansible.builtin.command:
     argv: [/usr/local/bin/hive-kubectl, '{{ hive_profile }}', apply, -f, '-']
     stdin: |
       apiVersion: v1
       kind: ConfigMap
       metadata:
-        name: hive-job-policy
+        name: '{{ item.name }}'
         namespace: hive-runners
       data:
         pod.yaml: |
-          metadata:
-            labels:
-              hive-runners.net/workload: job
-          spec:
-            automountServiceAccountToken: false
-            enableServiceLinks: false
-            securityContext:
-              seccompProfile:
-                type: RuntimeDefault
-            containers:
-              - name: "$job"
-                resources: {{ hive_job_resources | to_json }}
-                securityContext:
-                  allowPrivilegeEscalation: false
-                  capabilities:
-                    drop: [NET_RAW]
+          {{ item.template | to_nice_yaml | indent(4) | trim }}

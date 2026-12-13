@@ -1,6 +1,13 @@
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'test-anywhere';
@@ -9,6 +16,7 @@ import {
   arcValues,
   hostDockerEntrypoint,
   rewriteJitWorkFolder,
+  runnerHost,
   scaleSets,
 } from '../src/arc.js';
 import {
@@ -277,6 +285,50 @@ describe('runner class scheduling and labels', () => {
       /GitHub pool/
     );
   });
+});
+
+it('installs the selected class request and priority in Kubernetes job pods', async () => {
+  const { pools } = validateConfig(
+    fleet({
+      containerMode: 'kubernetes-novolume',
+      classes: {
+        light: { cpuMillis: 500, memoryMiB: 1536, priority: 100 },
+        heavy: { cpuMillis: 1000, memoryMiB: 3072, priority: 200 },
+      },
+    })
+  );
+  const host = runnerHost({
+    env: { HIVE_GITHUB_TOKEN: 'fixture' },
+    fetcher: () => globalThis.Response.json({ private: true }),
+    run: async (_command, args) => {
+      const { hive_arc_job_policies: policies, hive_arc_scale_sets: sets } =
+        JSON.parse(await readFile(args.at(-1).slice(1), 'utf8'));
+      assert.deepEqual(
+        sets.map(
+          ({ values }) => values.template.spec.volumes[0].configMap.name
+        ),
+        policies.map(({ name }) => name)
+      );
+      assert.deepEqual(
+        policies.map(({ template: { spec } }) => {
+          const { requests, limits } = spec.containers[0].resources;
+          return [
+            spec.priorityClassName,
+            requests.cpu,
+            requests.memory,
+            limits.memory,
+            limits.cpu,
+          ];
+        }),
+        [
+          ['hive-ci-light', '500m', '1536Mi', '1536Mi', undefined],
+          ['hive-ci-heavy', '1000m', '3072Mi', '3072Mi', undefined],
+        ]
+      );
+      return '';
+    },
+  });
+  await host(pools.ci, { ip: '192.0.2.1', knownHosts: 'fixture key' });
 });
 
 describe('host Docker mode', () => {
