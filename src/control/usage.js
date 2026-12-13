@@ -5,6 +5,7 @@ import {
   poolRepositories,
   requireValue,
 } from '../config.js';
+import { matchesLabels } from '../labels.js';
 
 export function secureEqual(value, expected) {
   const provided = Buffer.from(typeof value === 'string' ? value : '');
@@ -315,9 +316,9 @@ export function ledger(store, config, now = Date.now) {
       const pool = config.pools[name];
       return (
         belongsTo(pool, repo) &&
-        Array.isArray(job.tag_list) &&
-        job.tag_list.length === 1 &&
-        job.tag_list[0] === pool.label
+        matchesLabels(job.tag_list, pool.labels ?? [pool.label], {
+          implicit: false,
+        })
       );
     });
     if (eligible.length !== 1) {

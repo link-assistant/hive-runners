@@ -1,0 +1,25 @@
+{#- Runner scale sets and priority classes this pool installed earlier but no
+    longer configures. A set that still has runners is only stopped; it is
+    uninstalled on a later deploy, so removing a class never kills a job. -#}
+{%- set installed = hive_installed.results | map(attribute='stdout') | map('from_json') | map(attribute='items') | list -%}
+{%- set names = hive_arc_scale_sets | map(attribute='name') | list -%}
+{%- set releases = hive_arc_scale_sets | map(attribute='release') | list -%}
+{%- set busy = [] -%}
+{%- for runner in installed[1] -%}
+{%-   set _ = busy.append((runner.metadata.labels | default({}))['actions.github.com/scale-set-name'] | default('')) -%}
+{%- endfor -%}
+{%- set retired = [] -%}
+{%- for ars in installed[0] -%}
+{%-   set release = (ars.metadata.annotations | default({}))['meta.helm.sh/release-name'] | default('') -%}
+{%-   if ars.metadata.name not in names and release not in releases and release is match('hive-pool(-|$)') -%}
+{%-     set _ = retired.append({'name': ars.metadata.name, 'release': release, 'busy': ars.metadata.name in busy}) -%}
+{%-   endif -%}
+{%- endfor -%}
+{%- set wanted = hive_priority_classes | map(attribute='metadata.name') | list -%}
+{%- set classes = [] -%}
+{%- for priority in installed[2] -%}
+{%-   if 'hive-runners.net/pool' in (priority.metadata.labels | default({})) and priority.metadata.name not in wanted -%}
+{%-     set _ = classes.append(priority.metadata.name) -%}
+{%-   endif -%}
+{%- endfor -%}
+{{ {'sets': retired, 'priorityClasses': classes} | to_json }}

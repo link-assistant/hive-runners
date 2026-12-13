@@ -27,6 +27,14 @@ Deploy GitHub and GitLab pools to SSH inventory hosts, optionally after applying
 hive-runners deploy [--config FILE] (--inventory FILE | --apply-infra) [--directory DIR]
 ```
 
+## reset-cluster
+
+Remove k3s and its local cluster state from the configured inventory hosts.
+
+```text
+hive-runners reset-cluster [--config FILE] --inventory FILE
+```
+
 ## capacity
 
 Calculate job requirements and minimum and recommended machine capacity.
@@ -73,6 +81,14 @@ Replace the custom labels on a directly registered runner.
 
 ```text
 hive-runners github-labels --scope ORG[/REPO] --id RUNNER_ID --labels LABEL[,LABEL]
+```
+
+## retry-jobs
+
+Retry unacquired jobs and jobs with measured host OOM evidence in a private workflow.
+
+```text
+hive-runners retry-jobs --scope ORG/REPO --workflow WORKFLOW [--evidence-dir DIR]
 ```
 
 ## gitlab-runners
@@ -169,6 +185,14 @@ Show desired mode, active leases and the latest admission errors.
 
 ```text
 hive-runners local-status [--state DIRECTORY]
+```
+
+## local-metrics
+
+Print Prometheus metrics, including jobs queued per blocking resource.
+
+```text
+hive-runners local-metrics [--state DIRECTORY]
 ```
 
 ## local-drain

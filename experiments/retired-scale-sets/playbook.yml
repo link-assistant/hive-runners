@@ -1,0 +1,44 @@
+---
+# Exercise src/assets/ansible/retired-scale-sets.j2 against fake cluster state:
+#   /tmp/ansible-venv/bin/ansible-playbook -i localhost, -c local experiments/retired-scale-sets/playbook.yml
+- name: Find retired runner scale sets from fake kubectl output
+  hosts: all
+  gather_facts: false
+  vars:
+    hive_arc_scale_sets:
+      - { name: ci-light, release: hive-pool-light }
+      - { name: ci-heavy, release: hive-pool-heavy }
+    hive_priority_classes:
+      - { metadata: { name: hive-ci-light } }
+      - { metadata: { name: hive-ci-heavy } }
+    hive_installed:
+      results:
+        - stdout: >-
+            {"items": [
+              {"metadata": {"name": "ci-light", "annotations": {"meta.helm.sh/release-name": "hive-pool-light"}}},
+              {"metadata": {"name": "ci", "annotations": {"meta.helm.sh/release-name": "hive-pool"}}},
+              {"metadata": {"name": "ci-medium", "annotations": {"meta.helm.sh/release-name": "hive-pool-medium"}}},
+              {"metadata": {"name": "other", "annotations": {"meta.helm.sh/release-name": "someone-else"}}}
+            ]}
+        - stdout: >-
+            {"items": [
+              {"metadata": {"name": "r1", "labels": {"actions.github.com/scale-set-name": "ci-medium"}}},
+              {"metadata": {"name": "r2"}}
+            ]}
+        - stdout: >-
+            {"items": [
+              {"metadata": {"name": "hive-ci-light", "labels": {"hive-runners.net/pool": "ci"}}},
+              {"metadata": {"name": "hive-ci-medium", "labels": {"hive-runners.net/pool": "ci"}}},
+              {"metadata": {"name": "system-node-critical"}}
+            ]}
+  tasks:
+    - name: Render the template the deploy playbook uses
+      ansible.builtin.set_fact:
+        hive_retired: "{{ lookup('ansible.builtin.template', '../../src/assets/ansible/retired-scale-sets.j2') | from_json }}"
+    - name: Check the result
+      ansible.builtin.assert:
+        that:
+          - "hive_retired.sets | map(attribute='name') | list == ['ci', 'ci-medium']"
+          - "hive_retired.sets | map(attribute='busy') | list == [false, true]"
+          - "hive_retired.sets | rejectattr('busy') | map(attribute='release') | list == ['hive-pool']"
+          - "hive_retired.priorityClasses == ['hive-ci-medium']"

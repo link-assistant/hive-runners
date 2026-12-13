@@ -2,7 +2,7 @@
   "title": "Hive Runners",
   "uid": "hive-runners",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
   "refresh": "30s",
   "time": {
     "from": "now-1h",
@@ -228,6 +228,90 @@
           "refId": "A",
           "expr": "hive_machine_available_disk_mib",
           "legendFormat": "{{machine}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Peak anonymous memory by job",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hive_job_peak_anon_memory_bytes",
+          "legendFormat": "{{repository}} · {{run}}/{{attempt}} · {{job}} · {{runner}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "OOM kills by job",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hive_job_oom_kill",
+          "legendFormat": "{{repository}} · {{run}}/{{attempt}} · {{job}} · {{runner}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Pooled queue by resource",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hive_local_queued_jobs",
+          "legendFormat": "{{instance}} · {{resource}}"
         }
       ]
     }

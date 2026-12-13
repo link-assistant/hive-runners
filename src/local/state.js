@@ -98,6 +98,21 @@ export function readState(directory) {
   return readDocument(directory, 'controller.json', null);
 }
 
+// Label routing defaults leave the state key of earlier releases unchanged.
+function legacyPools(pools) {
+  return Object.fromEntries(
+    Object.entries(pools).map(([id, pool]) => {
+      const { labels, hostLabel, priority, ...rest } = pool;
+      const plain =
+        !hostLabel &&
+        priority === undefined &&
+        labels?.length === 1 &&
+        labels[0] === pool.label;
+      return [id, plain ? rest : pool];
+    })
+  );
+}
+
 export async function openState(directory, config) {
   const key = createHash('sha256')
     .update(
@@ -106,7 +121,7 @@ export async function openState(directory, config) {
         config.controllerStorage,
         config.scopes,
         config.nodes,
-        config.pools,
+        legacyPools(config.pools),
       ])
     )
     .digest('hex');

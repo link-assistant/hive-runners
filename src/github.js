@@ -187,17 +187,26 @@ export function githubClient(token, fetcher) {
         `${pathFor(scope)}/actions/runs/${integer(runId, 1, Number.MAX_SAFE_INTEGER, 'run ID')}/jobs`,
         'jobs'
       ),
-    generateJitConfig(scope, name, label) {
+    generateJitConfig(scope, name, labels) {
       return api(`${pathFor(scope)}/actions/runners/generate-jitconfig`, {
         method: 'POST',
         body: {
           name,
           runner_group_id: 1,
-          labels: [label],
+          labels: [labels].flat(),
           work_folder: '_work',
         },
       });
     },
+    // Short-lived tokens for persistent runners that register with config.sh.
+    registrationToken: (scope) =>
+      api(`${pathFor(scope)}/actions/runners/registration-token`, {
+        method: 'POST',
+      }),
+    removeToken: (scope) =>
+      api(`${pathFor(scope)}/actions/runners/remove-token`, {
+        method: 'POST',
+      }),
     deleteRunner: (scope, runnerId) =>
       api(
         `${pathFor(scope)}/actions/runners/${integer(runnerId, 1, Number.MAX_SAFE_INTEGER, 'runner ID')}`,
@@ -205,6 +214,16 @@ export function githubClient(token, fetcher) {
       ),
     listRunners: (scope) =>
       list(`${pathFor(scope)}/actions/runners`, 'runners'),
+    // Core REST quota for pooled admission (the rate_limit call is free).
+    async rateLimit() {
+      const { resources } = await api('/rate_limit');
+      const { used, limit } = resources?.core ?? {};
+      requireValue(
+        Number.isSafeInteger(used) && Number.isSafeInteger(limit) && limit > 0,
+        'Invalid GitHub rate limit response'
+      );
+      return { used, total: limit };
+    },
     listGroups: (org) =>
       list(`${pathFor(org)}/actions/runner-groups`, 'runner_groups'),
     setLabels(scope, id, labels) {

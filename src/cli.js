@@ -18,6 +18,7 @@ import {
   capacityPlan,
   deploy,
   renderInfrastructure,
+  resetCluster,
 } from './infrastructure.js';
 import { formatNotation, parseNotation, readData } from './notation.js';
 import { propose } from './proposal.js';
@@ -32,6 +33,10 @@ const commands = {
   deploy: [
     '[--config FILE] (--inventory FILE | --apply-infra) [--directory DIR]',
     'Deploy GitHub and GitLab pools to SSH inventory hosts, optionally after applying Terraform.',
+  ],
+  'reset-cluster': [
+    '[--config FILE] --inventory FILE',
+    'Remove k3s and its local cluster state from the configured inventory hosts.',
   ],
   capacity: [
     '[--config FILE] [--shared POOL[,POOL]]',
@@ -50,6 +55,10 @@ const commands = {
   'github-labels': [
     '--scope ORG[/REPO] --id RUNNER_ID --labels LABEL[,LABEL]',
     'Replace the custom labels on a directly registered runner.',
+  ],
+  'retry-jobs': [
+    '--scope ORG/REPO --workflow WORKFLOW [--evidence-dir DIR]',
+    'Retry unacquired jobs and jobs with measured host OOM evidence in a private workflow.',
   ],
   'gitlab-runners': [
     '--scope PATH [--kind project|group] [--origin HTTPS_URL]',
@@ -95,6 +104,10 @@ const commands = {
   'local-status': [
     '[--state DIRECTORY]',
     'Show desired mode, active leases and the latest admission errors.',
+  ],
+  'local-metrics': [
+    '[--state DIRECTORY]',
+    'Print Prometheus metrics, including jobs queued per blocking resource.',
   ],
   'local-drain': [
     '[--state DIRECTORY]',
@@ -267,6 +280,17 @@ async function runConfigured(command, options, input, { env, fetcher, run }) {
       run,
     });
   }
+  if (command === 'reset-cluster') {
+    requireValue(
+      options.inventory,
+      'Pass --inventory for the cluster to reset'
+    );
+    return resetCluster(input, {
+      inventory: await readData(options.inventory),
+      run,
+      env,
+    });
+  }
   if (command === 'proposal') {
     return propose(input, { base: options.base, branch: options.branch, run });
   }
@@ -280,29 +304,35 @@ async function runConfigured(command, options, input, { env, fetcher, run }) {
   return providerClient(input.providers[name], { env, fetcher }).list();
 }
 
+async function localProbe(options, dependencies) {
+  const { hostSample, probeDockerContext } =
+    await import('./local/telemetry.js');
+  if (options['docker-context'] && !options.storage) {
+    const { runProcess } = await import('./process.js');
+    return probeDockerContext(
+      options['docker-context'],
+      options['monitor-image'],
+      dependencies.run ?? runProcess,
+      dependencies
+    );
+  }
+  requireValue(
+    options.storage && !options['monitor-image'] && !options['docker-context'],
+    'Pass --storage DIR or --docker-context NAME --monitor-image IMAGE'
+  );
+  return hostSample({ 'fs-build': options.storage });
+}
+
 async function localCommand(command, options, dependencies) {
   if (command === 'local-probe') {
-    const { hostSample, probeDockerContext } =
-      await import('./local/telemetry.js');
-    if (options['docker-context'] && !options.storage) {
-      const { runProcess } = await import('./process.js');
-      return probeDockerContext(
-        options['docker-context'],
-        options['monitor-image'],
-        dependencies.run ?? runProcess,
-        dependencies
-      );
-    }
-    requireValue(
-      options.storage &&
-        !options['monitor-image'] &&
-        !options['docker-context'],
-      'Pass --storage DIR or --docker-context NAME --monitor-image IMAGE'
-    );
-    return hostSample({ 'fs-build': options.storage });
+    return localProbe(options, dependencies);
   }
   const { localStatus, startLocal } = await import('./local/controller.js');
   const path = options.state ?? 'hive-local-state';
+  if (command === 'local-metrics') {
+    const { localMetrics } = await import('./local/pooled.js');
+    return localMetrics(await localStatus(path));
+  }
   if (command !== 'local-start') {
     const mode = {
       'local-drain': 'draining',
@@ -341,6 +371,17 @@ async function localCommand(command, options, dependencies) {
 }
 
 async function dispatch(command, options, dependencies) {
+  if (command === 'retry-jobs') {
+    const { retryJobs } = await import('./retry-jobs.js');
+    return retryJobs(
+      {
+        scope: options.scope,
+        workflow: options.workflow,
+        directory: options['evidence-dir'],
+      },
+      dependencies
+    );
+  }
   if (command.startsWith('local-')) {
     return localCommand(command, options, dependencies);
   }

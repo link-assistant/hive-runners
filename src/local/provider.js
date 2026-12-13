@@ -5,6 +5,7 @@ import { requireValue } from '../config.js';
 import { githubClient } from '../github.js';
 import { gitlabClient } from '../gitlab.js';
 import { HttpError } from '../http.js';
+import { labelList, matchesLabels } from '../labels.js';
 
 async function credential(path) {
   requireValue(
@@ -43,8 +44,32 @@ const jobId = ({ id }) => {
   return String(id);
 };
 
-function sameLabel(labels, expected) {
-  return Array.isArray(labels) && labels.length === 1 && labels[0] === expected;
+// A queued job keeps its labels so the controller can route it to the pool
+// with the highest priority and, with hostLabel, to the named node.
+const demandOf = (job, labels) => ({
+  id: jobId(job),
+  labels: labels.filter((label) => typeof label === 'string'),
+});
+
+function poolLabels(pool) {
+  if (pool.platform !== 'github') {
+    return pool.labels;
+  }
+  const os = { linux: 'Linux', darwin: 'macOS', windows: 'Windows' }[pool.os];
+  const arch = { amd64: 'X64', arm64: 'ARM64' }[pool.arch];
+  return labelList([...pool.labels, 'self-hosted', os, arch]);
+}
+
+// Supply the labels to GitHub explicitly when obtaining the JIT registration.
+export function runnerLabels(pool, lease) {
+  const labels = poolLabels(pool);
+  return pool.hostLabel ? [...labels, lease.node] : labels;
+}
+
+function accepts(pool, labels) {
+  return pool.nodes.some((node) =>
+    matchesLabels(labels, runnerLabels(pool, { node }), { implicit: false })
+  );
 }
 
 async function deleteMatching(records, lease, remove, nameField) {
@@ -76,8 +101,8 @@ function githubProvider(client, pool) {
           pool.scope,
           Number(run)
         )) {
-          if (job.status === 'queued' && sameLabel(job.labels, pool.label)) {
-            queued.push(jobId(job));
+          if (job.status === 'queued' && accepts(pool, job.labels)) {
+            queued.push(demandOf(job, job.labels));
           }
         }
         if (queued.length >= pool.slots) {
@@ -86,10 +111,16 @@ function githubProvider(client, pool) {
       }
       return queued;
     },
+    apiUsage: () => client.rateLimit(),
     async register(lease) {
       await client.requirePrivateRepo(pool.scope);
-      return (await client.generateJitConfig(pool.scope, lease.id, pool.label))
-        .encoded_jit_config;
+      return (
+        await client.generateJitConfig(
+          pool.scope,
+          lease.id,
+          runnerLabels(pool, lease)
+        )
+      ).encoded_jit_config;
     },
     async cleanup(lease) {
       await deleteMatching(
@@ -111,13 +142,18 @@ function gitlabProvider(client, pool) {
           (job) =>
             job.status === 'pending' &&
             !job.runner &&
-            sameLabel(job.tag_list, pool.label)
+            accepts(pool, job.tag_list)
         )
-        .map(jobId);
+        .map((job) => demandOf(job, job.tag_list));
     },
     async register(lease) {
       return (
-        await client.createRunner(pool.scope, 'project', pool.label, lease.id)
+        await client.createRunner(
+          pool.scope,
+          'project',
+          runnerLabels(pool, lease),
+          lease.id
+        )
       ).token;
     },
     async cleanup(lease) {

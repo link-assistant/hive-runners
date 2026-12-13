@@ -10,6 +10,7 @@ export {
   capacityPlan,
   renderInfrastructure,
   deploy,
+  resetCluster,
 } from './infrastructure.js';
 export { propose } from './proposal.js';
 export { runHiveCli, cliReference } from './cli.js';

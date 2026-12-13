@@ -5,6 +5,9 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/local-workers.yml'
+      - 'src/arc.js'
+      - 'src/classes.js'
+      - 'src/assets/ansible/host-*'
       - 'src/local/**'
       - 'src/process.js'
       - 'src/validation.js'
@@ -13,6 +16,9 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/local-workers.yml'
+      - 'src/arc.js'
+      - 'src/classes.js'
+      - 'src/assets/ansible/host-*'
       - 'src/local/**'
       - 'src/process.js'
       - 'src/validation.js'
@@ -58,7 +64,7 @@ jobs:
       matrix:
         backend: [swarm, swarm-distributed, kind, minikube, k3s]
         os: [ubuntu-24.04, ubuntu-24.04-arm]
-    timeout-minutes: 8
+    timeout-minutes: 10
     concurrency:
       group: check-${{ github.workflow }}-${{ github.ref }}-linux-${{ matrix.backend }}-${{ matrix.os }}-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && 'sync') || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
@@ -111,8 +117,30 @@ jobs:
         run: |
           sudo swapoff --all &
           wait "$!"
+      - name: Install dependencies for the ARC template probe
+        if: matrix.backend == 'k3s'
+        shell: bash
+        run: bash scripts/run-with-budget-warning.sh 80 "ARC template probe dependencies" npm ci --no-audit
       - name: Verify worker placement and live limits
         shell: bash
         env:
           SMOKE_BACKEND: ${{ matrix.backend }}
         run: bash scripts/run-with-budget-warning.sh 270 "Bounded Linux orchestrator probes" node experiments/local-workers/linux-orchestrators.mjs "$SMOKE_BACKEND"
+
+  host-docker-budget:
+    name: Host Docker services and live systemd budget
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    concurrency:
+      group: check-${{ github.workflow }}-${{ github.ref }}-host-docker-budget-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && 'sync') || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify idle-only updates, scale-down and live-owner cleanup
+        shell: bash
+        run: python3 -B experiments/local-workers/host-operations-test.py
+      - name: Connect a job to PostgreSQL and change its host budget without restarting it
+        shell: bash
+        run: bash scripts/run-with-budget-warning.sh 180 "Bounded host Docker and systemd probe" bash experiments/local-workers/host-docker-budget.sh

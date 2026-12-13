@@ -24,11 +24,8 @@
               ansible.builtin.command:
                 argv:
                   [
-                    /usr/local/bin/minikube,
-                    -p,
+                    /usr/local/bin/hive-kubectl,
                     '{{ hive_profile }}',
-                    kubectl,
-                    '--',
                     apply,
                     --server-side,
                     -f,
@@ -46,11 +43,8 @@
               ansible.builtin.command:
                 argv:
                   [
-                    /usr/local/bin/minikube,
-                    -p,
+                    /usr/local/bin/hive-kubectl,
                     '{{ hive_profile }}',
-                    kubectl,
-                    '--',
                     apply,
                     --server-side,
                     -f,
@@ -68,11 +62,8 @@
               ansible.builtin.command:
                 argv:
                   [
-                    /usr/local/bin/minikube,
-                    -p,
+                    /usr/local/bin/hive-kubectl,
                     '{{ hive_profile }}',
-                    kubectl,
-                    '--',
                     apply,
                     -f,
                     '-',
@@ -97,11 +88,8 @@
               ansible.builtin.command:
                 argv:
                   [
-                    /usr/local/bin/minikube,
-                    -p,
+                    /usr/local/bin/hive-kubectl,
                     '{{ hive_profile }}',
-                    kubectl,
-                    '--',
                     delete,
                     networkpolicy/hive-gitlab-egress,
                     --namespace=hive-runners,
@@ -128,11 +116,8 @@
           ansible.builtin.command:
             argv:
               [
-                /usr/local/bin/minikube,
-                -p,
+                /usr/local/bin/hive-kubectl,
                 '{{ hive_profile }}',
-                kubectl,
-                '--',
                 scale,
                 'deployment/hive-gitlab',
                 --replicas=0,
@@ -142,11 +127,8 @@
           tags: [inspect, drain]
           ansible.builtin.command:
             argv:
-              - /usr/local/bin/minikube
-              - -p
+              - /usr/local/bin/hive-kubectl
               - '{{ hive_profile }}'
-              - kubectl
-              - '--'
               - get
               - pods
               - --namespace=hive-runners

@@ -114,6 +114,7 @@ export function spareFleet(store, config, { now, host, report }) {
       const target = {
         ip,
         user,
+        machine: name,
         knownHosts: `${ip} ${hostKey}\n`,
         minimum: sizing(coLocated).minimum,
       };

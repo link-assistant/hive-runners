@@ -25,10 +25,14 @@ export function machineResources(pool) {
 
 export function sizing(pools) {
   const cluster = sumResources(pools.map(machineResources));
-  const minimum = sumResources([
-    cluster,
-    { cpuMillis: 1000, memoryMiB: 1024, diskMiB: 4096, gpus: 0 },
-  ]);
+  // k3s runs directly on each node. The pool already includes its node reserve.
+  const minimum =
+    pools.length === 1 && pools[0].profile === 'k3s'
+      ? cluster
+      : sumResources([
+          cluster,
+          { cpuMillis: 1000, memoryMiB: 1024, diskMiB: 4096, gpus: 0 },
+        ]);
   const recommended = {
     cpuMillis: Math.max(6000, minimum.cpuMillis + 1000),
     memoryMiB: Math.max(12288, minimum.memoryMiB + 2048),
@@ -41,7 +45,10 @@ export function sizing(pools) {
 export function jobOverhead(containerMode, platform) {
   // Budget for GitLab helpers and Kubernetes runner managers, and reserve
   // room for service containers. The admission limits also cover sidecars.
-  return platform === 'gitlab' || containerMode !== 'process'
+  // hostDocker job containers run beside the runner pod on the host daemon,
+  // so the pod request itself carries the job size.
+  return platform === 'gitlab' ||
+    !['process', 'hostDocker'].includes(containerMode)
     ? { cpuMillis: 300, memoryMiB: 448, diskMiB: 768, gpus: 0 }
     : { cpuMillis: 0, memoryMiB: 0, diskMiB: 0, gpus: 0 };
 }

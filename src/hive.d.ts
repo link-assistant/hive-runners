@@ -21,6 +21,58 @@ export interface ProviderConfig {
   hardware?: HostHardware;
 }
 
+export interface RunnerClassConfig {
+  cpuMillis: number;
+  memoryMiB: number;
+  diskMiB?: number;
+  cpuLimit?: number;
+  min?: number;
+  max?: number | 'auto';
+  priority?: number;
+  labels?: string | string[];
+  hostLabel?: boolean;
+}
+
+export interface PersistentPoolConfig {
+  kind: 'persistent';
+  scope: string;
+  platform?: 'github';
+  label?: string;
+  labels?: string | string[];
+  hostLabel?: boolean;
+  priority?: number;
+  count?: number;
+  version: string;
+  sha256: string | Partial<Record<'amd64' | 'arm64', string>>;
+  restart?: 'idleOnly';
+  prefix?: string;
+  pollSeconds?: number;
+  waitSeconds?: number;
+  tokenEnv?: string;
+  slice?: string;
+  containerMode?: 'process' | 'hostDocker';
+}
+
+export interface HostBudgetConfig {
+  slice?: string;
+  memoryHigh?: string | number;
+  memoryMax?: string | number;
+  swapMax?: string | number;
+  cpuQuota?: string;
+  cpuWeight?: number;
+  ioWeight?: number;
+  runnerSlice?: { perRunnerMiB?: number };
+}
+
+export interface K3sConfig {
+  kind: 'k3s';
+  server: string;
+  agents?: string | string[];
+  scheduler?: 'default' | 'mostAllocated';
+  version?: string;
+  sha256?: Partial<Record<'amd64' | 'arm64', string>>;
+}
+
 export interface PoolConfig {
   platform?: 'github' | 'gitlab';
   scope: string;
@@ -31,6 +83,9 @@ export interface PoolConfig {
   gitlabEgressIPv4?: string[];
   gitlabCAEnv?: string;
   label?: string;
+  labels?: string | string[];
+  hostLabel?: boolean;
+  priority?: number;
   provider?: string | null;
   maxMachines?: number;
   minMachines?: number;
@@ -47,7 +102,10 @@ export interface PoolConfig {
   isolation?: 'machine' | 'job';
   job?: Partial<RunnerResources>;
   arcVersion?: string;
-  containerMode?: 'process' | 'kubernetes-novolume' | 'dind';
+  containerMode?: 'process' | 'kubernetes-novolume' | 'dind' | 'hostDocker';
+  dockerGid?: number;
+  classes?: Record<string, RunnerClassConfig>;
+  packing?: 'spread' | 'mostAllocated';
   runnerImage?: string;
   selectedRepositories?: string[];
   spareHost?: {
@@ -69,6 +127,11 @@ type NormalizedPool = Required<
     | 'gitlabCAEnv'
     | 'spareHost'
     | 'job'
+    | 'labels'
+    | 'priority'
+    | 'dockerGid'
+    | 'classes'
+    | 'packing'
   >
 > &
   Pick<
@@ -80,7 +143,27 @@ type NormalizedPool = Required<
     | 'gitlabEgressIPv4'
     | 'gitlabCAEnv'
     | 'spareHost'
-  > & { profile: string; job: RunnerResources };
+    | 'priority'
+    | 'dockerGid'
+    | 'packing'
+  > & {
+    profile: string;
+    job: RunnerResources;
+    labels: string[];
+    classes?: Record<
+      string,
+      RunnerClassConfig & {
+        diskMiB: number;
+        min: number;
+        max: number;
+        autoMax: number;
+        scaleSet: string;
+        priorityClassName: string;
+        labels: string[];
+        hostLabel: boolean;
+      }
+    >;
+  };
 
 type NormalizedProvider = Required<Omit<ProviderConfig, 'hardware'>> & {
   hardware?: RunnerResources;
@@ -103,7 +186,10 @@ export interface HiveConfig {
   version: 1;
   prefix?: string;
   providers?: Record<string, ProviderConfig>;
-  pools?: Record<string, PoolConfig>;
+  pools?: Record<string, PoolConfig | PersistentPoolConfig>;
+  persistentPools?: Record<string, PersistentPoolConfig>;
+  cluster?: K3sConfig | { kind: 'minikube' };
+  hostBudget?: HostBudgetConfig;
   accounts?: Record<string, AccountConfig>;
 }
 
@@ -146,6 +232,12 @@ export declare function validateConfig(input: unknown): {
   prefix: string;
   providers: Record<string, NormalizedProvider>;
   pools: Record<string, NormalizedPool>;
+  persistentPools?: Record<
+    string,
+    PersistentPoolConfig & { count: number; labels: string[] }
+  >;
+  cluster?: K3sConfig & { agents: string[]; nodes: number };
+  hostBudget?: HostBudgetConfig & { slice: string };
   accounts: Record<string, Required<AccountConfig>>;
 };
 export declare function loadConfig(
@@ -172,10 +264,13 @@ export declare function githubClient(
   generateJitConfig(
     scope: string,
     name: string,
-    label: string
+    labels: string | string[]
   ): Promise<{ encoded_jit_config: string }>;
+  registrationToken(scope: string): Promise<{ token: string }>;
+  removeToken(scope: string): Promise<{ token: string }>;
   deleteRunner(scope: string, runnerId: number): Promise<null>;
   listRunners(scope: string): Promise<Record<string, unknown>[]>;
+  rateLimit(): Promise<{ used: number; total: number }>;
   listGroups(org: string): Promise<Record<string, unknown>[]>;
   setLabels(
     scope: string,
@@ -211,10 +306,13 @@ export declare function gitlabClient(
   createRunner(
     scope: string,
     type: GitLabScope,
-    label: string,
+    label: string | string[],
     name?: string
   ): Promise<{ id: number; token: string }>;
-  configureRunner(id: number, label: string): Promise<Record<string, unknown>>;
+  configureRunner(
+    id: number,
+    labels: string | string[]
+  ): Promise<Record<string, unknown>>;
 };
 export declare function providerClient(
   config: NormalizedProvider,
@@ -239,12 +337,27 @@ export declare function runnerHost(
 export declare const arcHost: typeof runnerHost;
 export declare function capacityPlan(config: HiveConfig): Record<
   string,
-  {
-    job: RunnerResources;
-    runnersPerMachine: number;
-    minimum: RunnerResources;
-    recommended: RunnerResources;
-  }
+  | {
+      job: RunnerResources;
+      runnersPerMachine: number;
+      minimum: RunnerResources;
+      recommended: RunnerResources;
+      kind?: undefined;
+      classes?: Record<
+        string,
+        {
+          scaleSet: string;
+          labels: string[];
+          request: HostHardware;
+          cpuLimit: number | null;
+          min: number;
+          max: number;
+          autoMax: number;
+          priority: number;
+        }
+      >;
+    }
+  | { kind: 'persistent'; runnersPerMachine: number }
 >;
 export declare function capacityPlan(
   config: HiveConfig,
@@ -257,23 +370,28 @@ export declare function renderInfrastructure(
   config: HiveConfig,
   directory: string
 ): Promise<string[]>;
+type Inventory = Record<
+  string,
+  Omit<MachineTarget, 'group' | 'minimum'> & {
+    pool: string;
+    hardware?: HostHardware;
+  }
+>;
 export declare function deploy(
   config: HiveConfig,
   options: {
     directory?: string;
-    inventory?: Record<
-      string,
-      Omit<MachineTarget, 'group' | 'minimum'> & {
-        pool: string;
-        hardware?: HostHardware;
-      }
-    >;
+    inventory?: Inventory;
     apply?: boolean;
     env?: Environment;
     fetcher?: typeof fetch;
     run?: Run;
     host?: RunnerHost;
   }
+): Promise<number>;
+export declare function resetCluster(
+  config: HiveConfig,
+  options: { inventory: Inventory; env?: Environment; run?: Run }
 ): Promise<number>;
 export declare function propose(
   config: HiveConfig,

@@ -5,7 +5,7 @@
   gather_facts: false
   vars_files: [versions.yml]
   tasks:
-    - name: Prepare the machine and launch Minikube
+    - name: Prepare the machine and launch Minikube or reach k3s
       tags: [deploy]
       ansible.builtin.import_tasks: bootstrap.yml
     - name: Manage ARC with the private cluster credentials
@@ -38,11 +38,8 @@
             - name: Remove Kubernetes API egress permission for runners without hooks
               ansible.builtin.command:
                 argv:
-                  - /usr/local/bin/minikube
-                  - -p
+                  - /usr/local/bin/hive-kubectl
                   - '{{ hive_profile }}'
-                  - kubectl
-                  - '--'
                   - delete
                   - networkpolicy
                   - hive-runner-kube-api
@@ -54,11 +51,8 @@
               ansible.builtin.command:
                 argv:
                   [
-                    /usr/local/bin/minikube,
-                    -p,
+                    /usr/local/bin/hive-kubectl,
                     '{{ hive_profile }}',
-                    kubectl,
-                    '--',
                     apply,
                     --server-side,
                     -f,
@@ -69,13 +63,29 @@
                     'metadata': {'name': 'hive-arc-auth', 'namespace': 'hive-runners'},
                     'type': 'Opaque',
                     'stringData': lookup('ansible.builtin.env', 'HIVE_RUNNER_AUTH_JSON') | from_json} | to_json }}
-            - name: Install the official ARC runner scale set
+            - name: Install runner priority classes that never preempt
+              when: hive_priority_classes | length > 0
+              ansible.builtin.command:
+                argv:
+                  [
+                    /usr/local/bin/hive-kubectl,
+                    '{{ hive_profile }}',
+                    apply,
+                    --server-side,
+                    -f,
+                    '-',
+                  ]
+                stdin: "{{ {'apiVersion': 'v1', 'kind': 'List', 'items': hive_priority_classes} | to_json }}"
+            - name: Install the official ARC runner scale sets
+              loop: '{{ hive_arc_scale_sets }}'
+              loop_control:
+                label: '{{ item.name }}'
               ansible.builtin.command:
                 argv:
                   - /usr/local/bin/helm
                   - upgrade
                   - --install
-                  - hive-pool
+                  - '{{ item.release }}'
                   - oci://ghcr.io/actions/actions-runner-controller-charts/gha-runner-scale-set
                   - --version
                   - '{{ hive_arc_version }}'
@@ -84,19 +94,73 @@
                   - --values
                   - '-'
                   - --wait
-                stdin: '{{ hive_arc_values | to_json }}'
+                stdin: '{{ item.values | to_json }}'
+            - name: Read installed runner scale sets, runners and priority classes
+              loop:
+                - autoscalingrunnersets.actions.github.com
+                - ephemeralrunners.actions.github.com
+                - priorityclasses.scheduling.k8s.io
+              ansible.builtin.command:
+                argv:
+                  - /usr/local/bin/hive-kubectl
+                  - '{{ hive_profile }}'
+                  - get
+                  - '{{ item }}'
+                  - --namespace=hive-runners
+                  - -o
+                  - json
+              register: hive_installed
+              changed_when: false
+            - name: Find runner scale sets removed from the configuration
+              ansible.builtin.set_fact:
+                hive_retired: '{{ lookup("ansible.builtin.template", "retired-scale-sets.j2") | from_json }}'
+            - name: Stop removed runner scale sets from taking new jobs
+              loop: '{{ hive_retired.sets }}'
+              loop_control:
+                label: '{{ item.name }}'
+              ansible.builtin.command:
+                argv:
+                  - /usr/local/bin/hive-kubectl
+                  - '{{ hive_profile }}'
+                  - patch
+                  - autoscalingrunnersets.actions.github.com
+                  - '{{ item.name }}'
+                  - --namespace=hive-runners
+                  - --type=merge
+                  - '--patch={"spec":{"minRunners":0,"maxRunners":0}}'
+            - name: Uninstall removed runner scale sets once their jobs finished
+              loop: '{{ hive_retired.sets | rejectattr("busy") | list }}'
+              loop_control:
+                label: '{{ item.name }}'
+              ansible.builtin.command:
+                argv:
+                  - /usr/local/bin/helm
+                  - uninstall
+                  - '{{ item.release }}'
+                  - --namespace
+                  - hive-runners
+                  - --ignore-not-found
+                  - --wait
+            - name: Remove priority classes of removed runner classes
+              loop: '{{ hive_retired.priorityClasses }}'
+              ansible.builtin.command:
+                argv:
+                  - /usr/local/bin/hive-kubectl
+                  - '{{ hive_profile }}'
+                  - delete
+                  - priorityclass
+                  - '{{ item }}'
+                  - --ignore-not-found
         - name: Stop ARC from assigning additional runner pods
           tags: [drain]
+          loop: '{{ hive_arc_scale_sets | map(attribute="name") | list }}'
           ansible.builtin.command:
             argv:
-              - /usr/local/bin/minikube
-              - -p
+              - /usr/local/bin/hive-kubectl
               - '{{ hive_profile }}'
-              - kubectl
-              - '--'
               - patch
               - autoscalingrunnersets.actions.github.com
-              - '{{ hive_arc_values.runnerScaleSetName }}'
+              - '{{ item }}'
               - --namespace=hive-runners
               - --type=merge
               - '--patch={"spec":{"minRunners":0,"maxRunners":0}}'
@@ -105,11 +169,8 @@
           ansible.builtin.command:
             argv:
               [
-                /usr/local/bin/minikube,
-                -p,
+                /usr/local/bin/hive-kubectl,
                 '{{ hive_profile }}',
-                kubectl,
-                '--',
                 get,
                 ephemeralrunners.actions.github.com,
                 --namespace=hive-runners,
@@ -123,11 +184,8 @@
           when: hive_container_mode == 'kubernetes-novolume'
           ansible.builtin.command:
             argv:
-              - /usr/local/bin/minikube
-              - -p
+              - /usr/local/bin/hive-kubectl
               - '{{ hive_profile }}'
-              - kubectl
-              - '--'
               - get
               - pods
               - --namespace=hive-runners
@@ -144,28 +202,34 @@
             hive_observed_pods: '{{ [hive_runner_count | int, hive_job_pod_count | int] | max }}'
             hive_runner_count: '{{ (hive_runners.stdout | from_json)["items"] | length }}'
             hive_job_pod_count: '{{ (hive_job_pods.stdout | default("{}") | from_json)["items"] | default([]) | length }}'
-        - name: Remove the idle ARC runner scale set from a spare host
+        - name: List the ARC runner scale set releases of a spare host
           tags: [park]
-          when: hive_profile == 'minikube'
+          when: hive_profile in ['minikube', 'k3s']
+          ansible.builtin.command:
+            argv:
+              [/usr/local/bin/helm, list, --namespace, hive-runners, --short]
+          register: hive_releases
+          changed_when: false
+        - name: Remove the idle ARC runner scale sets from a spare host
+          tags: [park]
+          when: hive_profile in ['minikube', 'k3s']
+          loop: "{{ hive_releases.stdout_lines | select('match', '^hive-pool(-|$)') | list }}"
           ansible.builtin.command:
             argv:
               - /usr/local/bin/helm
               - uninstall
-              - hive-pool
+              - '{{ item }}'
               - --namespace
               - hive-runners
               - --ignore-not-found
               - --wait
         - name: Remove the idle pool credential secret
           tags: [park]
-          when: hive_profile == 'minikube'
+          when: hive_profile in ['minikube', 'k3s']
           ansible.builtin.command:
             argv:
-              - /usr/local/bin/minikube
-              - -p
+              - /usr/local/bin/hive-kubectl
               - '{{ hive_profile }}'
-              - kubectl
-              - '--'
               - delete
               - secret
               - hive-arc-auth
@@ -173,6 +237,6 @@
               - --ignore-not-found
         - name: Remove the idle shared ARC Minikube profile
           tags: [park]
-          when: hive_profile != 'minikube'
+          when: hive_profile not in ['minikube', 'k3s']
           ansible.builtin.command:
             argv: [/usr/local/bin/minikube, -p, '{{ hive_profile }}', delete]

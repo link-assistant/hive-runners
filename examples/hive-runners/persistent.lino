@@ -1,0 +1,13 @@
+(version 1)
+(prefix example)
+(hostBudget (slice system-ci.slice) (memoryHigh 7G) (memoryMax 8G)
+  (cpuQuota 600%) (cpuWeight 20) (ioWeight 20) (swapMax 0)
+  (runnerSlice (perRunnerMiB 256)))
+(pool deploy
+  (kind persistent) (scope your-org/private-repo) (count 4)
+  (version 2.339.0)
+  (sha256
+    (amd64 f0838d46be1acab720e7d01fdb60ff7b3b5b6c763c3de9d045aadfcbbb4a1599)
+    (arm64 e129f0ffb318df105d5bfe077981e1e064fda500be5e9f115574f490d0e21429))
+  (restart idleOnly) (pollSeconds 10) (waitSeconds 600)
+  (containerMode hostDocker) (hostLabel true))

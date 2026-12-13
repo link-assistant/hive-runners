@@ -2,7 +2,9 @@ import { URL } from 'node:url';
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import { join, resolve } from 'node:path';
-import { runnerHost, arcValues } from './arc.js';
+import { arcScaleSets, runnerHost } from './arc.js';
+import { clusterNodes } from './cluster.js';
+import { k3sCluster } from './k3s.js';
 import { gitlabValues } from './gitlab.js';
 import {
   hardware,
@@ -14,6 +16,7 @@ import {
   validateSharedHost,
 } from './config.js';
 import { formatNotation } from './notation.js';
+import { budgetHost, persistentHost } from './persistent.js';
 import { runProcess } from './process.js';
 import { sizing } from './resources.js';
 
@@ -32,7 +35,7 @@ export function machineName(prefix, pool, slot) {
 }
 
 export function capacityPlan(input, names) {
-  const { pools } = validateConfig(input);
+  const { pools, persistentPools = {} } = validateConfig(input);
   if (names) {
     requireValue(
       names.length > 0 &&
@@ -45,10 +48,46 @@ export function capacityPlan(input, names) {
     validateSharedHost(selected, plan.minimum);
     return plan;
   }
+  return {
+    ...Object.fromEntries(
+      Object.entries(pools).map(([name, pool]) => [
+        name,
+        {
+          job: pool.job,
+          runnersPerMachine: pool.capacity,
+          ...sizing([pool]),
+          ...(pool.classes ? { classes: classPlan(pool) } : {}),
+        },
+      ])
+    ),
+    ...Object.fromEntries(
+      Object.entries(persistentPools).map(([name, pool]) => [
+        name,
+        { runnersPerMachine: pool.count, kind: pool.kind },
+      ])
+    ),
+  };
+}
+
+/** Per-class runner limits; `autoMax` is what the node allocatable fits. */
+function classPlan(pool) {
   return Object.fromEntries(
-    Object.entries(pools).map(([name, pool]) => [
+    Object.entries(pool.classes).map(([name, runnerClass]) => [
       name,
-      { job: pool.job, runnersPerMachine: pool.capacity, ...sizing([pool]) },
+      {
+        scaleSet: runnerClass.scaleSet,
+        labels: runnerClass.labels,
+        request: {
+          cpuMillis: runnerClass.cpuMillis,
+          memoryMiB: runnerClass.memoryMiB,
+          diskMiB: runnerClass.diskMiB,
+        },
+        cpuLimit: runnerClass.cpuLimit ?? null,
+        min: runnerClass.min,
+        max: runnerClass.max,
+        autoMax: runnerClass.autoMax,
+        priority: runnerClass.priority ?? 0,
+      },
     ])
   );
 }
@@ -169,10 +208,12 @@ export async function renderInfrastructure(input, directory) {
   const managed = join(target, 'hive-managed');
   await ensureDirectory(managed);
   const hosts = Object.fromEntries(
-    Object.keys(config.pools).map((pool, index) => [
-      `example-${pool}`,
-      { pool, ip: `runner-${index + 1}.example.com`, user: 'root' },
-    ])
+    Object.keys({ ...config.pools, ...config.persistentPools }).map(
+      (pool, index) => [
+        `example-${pool}`,
+        { pool, ip: `runner-${index + 1}.example.com`, user: 'root' },
+      ]
+    )
   );
   const files = {
     'fleet.tf.json': format(terraformPlan(config)),
@@ -189,6 +230,15 @@ export async function renderInfrastructure(input, directory) {
           'runner-network.yml',
           'kubernetes-jobs.yml',
           'pool-policy.yml',
+          'retired-scale-sets.j2',
+          'k3s.yml',
+          'host-budget.yml',
+          'host-budget.py',
+          'host-operations.yml',
+          'host-operations.py',
+          'host-docker.sh',
+          'persistent.yml',
+          'persistent.py',
         ].map(async (name) => [
           name,
           await readFile(
@@ -202,7 +252,19 @@ export async function renderInfrastructure(input, directory) {
       Object.fromEntries(
         Object.entries(config.pools)
           .filter(([, pool]) => pool.platform === 'github')
-          .map(([key, pool]) => [key, arcValues(pool, undefined)])
+          .map(([key, pool]) => [
+            key,
+            Object.fromEntries(
+              arcScaleSets(
+                { ...pool, cgroupParent: config.hostBudget?.slice },
+                undefined,
+                false,
+                {
+                  nodes: clusterNodes(config.cluster ?? { kind: 'minikube' }),
+                }
+              ).map(({ release, values }) => [release, values])
+            ),
+          ])
       )
     ),
     'gitlab-values.json': format(
@@ -221,6 +283,32 @@ export async function renderInfrastructure(input, directory) {
   return Object.keys(files).map((name) => join(managed, name));
 }
 
+async function terraformInventory(config, { directory, env, run }) {
+  await renderInfrastructure(config, directory);
+  const plan = terraformPlan(config);
+  const terraformEnv = { ...env, TF_IN_AUTOMATION: '1' };
+  for (const name of Object.keys(plan.variable ?? {})) {
+    if (Object.hasOwn(env, name)) {
+      terraformEnv[`TF_VAR_${name}`] = env[name];
+    }
+  }
+  const cwd = join(resolve(directory), 'hive-managed');
+  await run('terraform', ['init', '-input=false'], {
+    cwd,
+    env: terraformEnv,
+  });
+  await run('terraform', ['apply', '-input=false', '-auto-approve'], {
+    cwd,
+    env: terraformEnv,
+  });
+  return JSON.parse(
+    await run('terraform', ['output', '-json', 'hive_inventory'], {
+      cwd,
+      env: terraformEnv,
+    })
+  );
+}
+
 export async function deploy(
   input,
   {
@@ -231,6 +319,9 @@ export async function deploy(
     fetcher,
     run = runProcess,
     host,
+    cluster,
+    applyBudget = budgetHost({ env, run }),
+    applyPersistent = persistentHost({ env, run, fetcher }),
   } = {}
 ) {
   const config = validateConfig(input);
@@ -238,62 +329,115 @@ export async function deploy(
     Boolean(inventory) !== apply,
     'Provide an inventory or explicitly apply Terraform'
   );
-  let machines = inventory;
-  if (apply) {
-    await renderInfrastructure(config, directory);
-    const plan = terraformPlan(config);
-    const terraformEnv = { ...env, TF_IN_AUTOMATION: '1' };
-    for (const name of Object.keys(plan.variable ?? {})) {
-      if (Object.hasOwn(env, name)) {
-        terraformEnv[`TF_VAR_${name}`] = env[name];
-      }
+  const machines = apply
+    ? await terraformInventory(config, { directory, env, run })
+    : inventory;
+  const applyHost = host ?? runnerHost({ env, run, fetcher });
+  const targets = inventoryEntries(config, machines);
+  const [staticEntries, fleetEntries] = targets.reduce(
+    ([fixed, fleet], entry) => {
+      (Object.hasOwn(config.persistentPools ?? {}, entry[1].pool)
+        ? fixed
+        : fleet
+      ).push(entry);
+      return [fixed, fleet];
+    },
+    [[], []]
+  );
+  const prepareBudget = async () => {
+    if (!config.hostBudget) {
+      return;
     }
-    const cwd = join(resolve(directory), 'hive-managed');
-    await run('terraform', ['init', '-input=false'], {
-      cwd,
-      env: terraformEnv,
-    });
-    await run('terraform', ['apply', '-input=false', '-auto-approve'], {
-      cwd,
-      env: terraformEnv,
-    });
-    machines = JSON.parse(
-      await run('terraform', ['output', '-json', 'hive_inventory'], {
-        cwd,
-        env: terraformEnv,
-      })
+    for (const entries of Map.groupBy(targets, ([, metadata]) =>
+      metadata.ip.toLowerCase()
+    ).values()) {
+      const [[machine, first]] = entries;
+      const pools = entries.map(
+        ([, { pool }]) => config.pools[pool] ?? config.persistentPools[pool]
+      );
+      await applyBudget(config.hostBudget, machine, first, {
+        runners: pools.reduce((count, pool) => count + (pool.count ?? 0), 0),
+      });
+    }
+  };
+  for (const entries of Map.groupBy(targets, ([, metadata]) =>
+    metadata.ip.toLowerCase()
+  ).values()) {
+    const [, first] = entries[0];
+    requireValue(
+      entries.every(
+        ([, metadata]) =>
+          metadata.knownHosts === first.knownHosts &&
+          metadata.user === first.user
+      ),
+      'Shared inventory entries require identical SSH trust'
     );
   }
-  const applyHost = host ?? runnerHost({ env, run, fetcher });
-  const paid = new Set(Object.values(config.accounts).map(({ pool }) => pool));
-  const entries = Object.entries(machines);
-  requireValue(entries.length > 0, 'Inventory is empty');
-  const counts = new Map();
-  const targets = entries.map(([machine, metadata]) => {
+  if (config.cluster) {
+    await deployCluster(config, Object.fromEntries(fleetEntries), {
+      applyHost,
+      buildCluster: cluster ?? k3sCluster({ env, run }),
+      prepareBudget,
+    });
+  } else {
+    await prepareBudget();
+    await deployFleet(config, fleetEntries, applyHost);
+  }
+  for (const [machine, { pool: name, ...metadata }] of staticEntries) {
+    await applyPersistent(config.persistentPools[name], {
+      ...metadata,
+      name,
+      machine,
+      prefix: config.prefix,
+      budget: config.hostBudget,
+    });
+  }
+  return targets.length;
+}
+
+function inventoryEntries(config, machines) {
+  const targets = Object.entries(machines ?? {});
+  requireValue(targets.length > 0, 'Inventory is empty');
+  for (const [machine, metadata] of targets) {
     match(machine, /^[a-z][a-z0-9-]{0,61}$/, 'machine name');
-    const { pool: name, ip, user, knownHosts } = metadata;
     requireValue(
-      Object.hasOwn(config.pools, name),
+      typeof metadata?.ip === 'string' &&
+        (isIP(metadata.ip) ||
+          /^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/.test(metadata.ip)),
+      `Invalid SSH host for ${machine}`
+    );
+    requireValue(
+      !metadata.knownHosts || typeof metadata.knownHosts === 'string',
+      'Invalid SSH known-hosts data'
+    );
+    requireValue(
+      !metadata.user || /^[a-z_][a-z0-9_-]{0,31}$/.test(metadata.user),
+      'Invalid SSH user'
+    );
+    requireValue(
+      Object.hasOwn(config.pools, metadata.pool) ||
+        Object.hasOwn(config.persistentPools ?? {}, metadata.pool),
       `Unknown pool for machine ${machine}`
     );
+  }
+  return targets;
+}
+
+async function deployFleet(config, entries, applyHost) {
+  const paid = new Set(Object.values(config.accounts).map(({ pool }) => pool));
+  const counts = new Map();
+  const targets = entries.map(([machine, metadata]) => {
+    const { pool: name, ip, user, knownHosts } = metadata;
     const pool = config.pools[name];
     requireValue(
       !paid.has(name),
       'Deploy paid pools through the control plane'
     );
-    requireValue(
-      !knownHosts || typeof knownHosts === 'string',
-      'Invalid SSH known-hosts data'
-    );
-    requireValue(
-      typeof ip === 'string' &&
-        (isIP(ip) || /^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/.test(ip)),
-      `Invalid SSH host for ${machine}`
-    );
     counts.set(name, (counts.get(name) ?? 0) + 1);
     integer(counts.get(name), 1, pool.maxMachines, 'machines per pool');
     return {
       pool,
+      machine,
       ip,
       user,
       knownHosts,
@@ -337,5 +481,74 @@ export async function deploy(
     machine.minimum = combined.get(machine.ip.toLowerCase());
     await applyHost(pool, machine);
   }
-  return targets.length;
+}
+
+/**
+ * Build the k3s cluster over every inventory node, then install ARC once on
+ * the server; its scale sets schedule runner pods across all nodes.
+ */
+function clusterInventory(config, machines) {
+  const [name, pool] = Object.entries(config.pools)[0];
+  const nodes = clusterNodes(config.cluster);
+  const entries = Object.entries(machines);
+  requireValue(
+    entries.length === nodes.length &&
+      entries.every(
+        ([machine, metadata]) =>
+          nodes.includes(machine) && metadata.pool === name
+      ),
+    `The inventory must list exactly the k3s nodes ${nodes.join(', ')} for pool ${name}`
+  );
+  requireValue(
+    new Set(entries.map(([, { ip }]) => ip.toLowerCase())).size ===
+      nodes.length,
+    'k3s nodes must use distinct inventory addresses'
+  );
+  return { pool, nodes };
+}
+
+export async function resetCluster(input, { inventory, run, env }) {
+  const config = validateConfig(input);
+  requireValue(
+    config.cluster?.kind === 'k3s',
+    'Reset requires a k3s cluster configuration'
+  );
+  const machines = Object.fromEntries(
+    inventoryEntries(config, inventory).filter(([, { pool }]) =>
+      Object.hasOwn(config.pools, pool)
+    )
+  );
+  const { pool } = clusterInventory(config, machines);
+  return await k3sCluster({ run, env })(
+    config.cluster,
+    pool,
+    machines,
+    'reset'
+  );
+}
+
+async function deployCluster(
+  config,
+  machines,
+  { applyHost, buildCluster, prepareBudget }
+) {
+  const { pool, nodes } = clusterInventory(config, machines);
+  const runnerPool = config.hostBudget
+    ? { ...pool, cgroupParent: config.hostBudget.slice }
+    : pool;
+  await buildCluster(config.cluster, runnerPool, machines);
+  await prepareBudget();
+  const server = machines[config.cluster.server];
+  await applyHost(runnerPool, {
+    ip: server.ip,
+    user: server.user,
+    knownHosts: server.knownHosts,
+    machine: config.cluster.server,
+    nodes,
+    group:
+      pool.platform === 'github' && !projectPool(pool)
+        ? config.cluster.server
+        : undefined,
+  });
+  return nodes.length;
 }

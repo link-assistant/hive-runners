@@ -1,0 +1,56 @@
+---
+- name: Converge pinned persistent GitHub Actions runners
+  hosts: all
+  become: true
+  gather_facts: true
+  tags: [deploy]
+  vars_files: [versions.yml]
+  vars:
+    hive_static_release: 'actions-runner-linux-{{ "x64" if hive_arch == "amd64" else "arm64" }}-{{ hive_persistent.version }}.tar.gz'
+    hive_static_archive: '/var/cache/hive-runners/{{ hive_static_release }}'
+  tasks:
+    - name: Install Linux Actions runner prerequisites
+      ansible.builtin.apt:
+        name: "{{ ['ca-certificates', 'libicu-dev', 'libkrb5-3', 'zlib1g'] + (['docker.io'] if hive_persistent.containerMode == 'hostDocker' else []) }}"
+        update_cache: true
+        cache_valid_time: 3600
+      when: hive_persistent.count | int > 0
+    - name: Set up host Docker operations
+      ansible.builtin.include_tasks: host-operations.yml
+      vars:
+        hive_operations_budget: '{{ hive_persistent.cgroupParent }}'
+      when: hive_persistent.containerMode == 'hostDocker' and hive_persistent.count | int > 0
+    - name: Create the static runner system user
+      ansible.builtin.user:
+        name: hive-static
+        system: true
+        create_home: true
+        home: /var/lib/hive-runners/home
+        shell: /bin/bash
+        password_lock: true
+        groups: "{{ 'docker' if hive_persistent.containerMode == 'hostDocker' else omit }}"
+        append: "{{ true if hive_persistent.containerMode == 'hostDocker' else omit }}"
+      when: hive_persistent.count | int > 0
+    - name: Create the pinned archive cache
+      ansible.builtin.file:
+        path: /var/cache/hive-runners
+        state: directory
+        mode: '0755'
+      when: hive_persistent.count | int > 0
+    - name: Fetch and verify the versioned official runner archive
+      ansible.builtin.get_url:
+        url: 'https://github.com/actions/runner/releases/download/v{{ hive_persistent.version }}/{{ hive_static_release }}'
+        dest: '{{ hive_static_archive }}'
+        checksum: 'sha256:{{ hive_persistent.sha256[hive_arch] }}'
+        mode: '0644'
+      when: hive_persistent.count | int > 0
+    - name: Reconcile registrations and idle-only systemd services
+      ansible.builtin.script:
+        cmd: persistent.py
+        executable: /usr/bin/python3
+      environment:
+        HIVE_PERSISTENT: '{{ hive_persistent | combine({"archive": hive_static_archive}) | to_json }}'
+        HIVE_PERSISTENT_TOKEN: "{{ lookup('ansible.builtin.env', 'HIVE_PERSISTENT_TOKEN') }}"
+      register: hive_persistent_result
+      changed_when: "'changed' in hive_persistent_result.stdout_lines"
+      no_log: true
