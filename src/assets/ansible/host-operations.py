@@ -10,6 +10,11 @@ import subprocess
 import sys
 import time
 from datetime import datetime
+import importlib.util
+
+adapter_spec = importlib.util.spec_from_file_location('gitlab_operations', Path(__file__).with_name('gitlab-operations.py'))
+gitlab_operations = importlib.util.module_from_spec(adapter_spec)
+adapter_spec.loader.exec_module(gitlab_operations)
 
 LABEL = "hive-runners.net/"
 ROOT = Path("/var/lib/hive-runners")
@@ -47,7 +52,12 @@ def managed(kind):
     args = ["ls", "--quiet", "--filter", f"label={LABEL}owner"]
     if kind == "container":
         args += ["--all", "--no-trunc"]
-    return inspect(kind, docker(kind, *args).split())
+    ids = set(docker(kind, *args).split())
+    if kind in ('container', 'network'):
+        label = 'hive-runners.net/gitlab-origin' if kind == 'container' else 'com.gitlab.gitlab-runner.managed=true'
+        native = [arg if arg != f'label={LABEL}owner' else f'label={label}' for arg in args]
+        ids.update(docker(kind, *native).split())
+    return inspect(kind, sorted(ids))
 
 
 def owner_state(labels):
@@ -85,6 +95,8 @@ def static_worker_active(state):
 
 
 def docker_binding_active(labels):
+    if 'com.gitlab.gitlab-runner.job.url' in labels:
+        return gitlab_operations.binding_active(labels, RECORDS)
     owner, state = owner_state(labels)
     if not owner:
         return True
@@ -151,6 +163,8 @@ def cgroup_counts(container):
 
 
 def record_job(labels):
+    if 'com.gitlab.gitlab-runner.job.url' in labels:
+        return gitlab_operations.record_job(labels)
     owner, _ = owner_state(labels)
     fields = {field: labels.get(LABEL + field, "") for field in ("repository", "run", "attempt", "job", "runner")}
     if not owner or not REPO.fullmatch(fields["repository"]):
@@ -236,7 +250,7 @@ def receive_oom_events(events):
     # A Docker OOM event survives even when the cgroup disappears between samples.
     with subprocess.Popen(
         ["/usr/bin/docker", "events", "--filter", "type=container", "--filter", "event=oom",
-         "--filter", f"label={LABEL}owner", "--format", "{{json .}}"],
+         "--format", "{{json .}}"],
         stdout=subprocess.PIPE, text=True,
     ) as stream:
         for line in stream.stdout:

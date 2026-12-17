@@ -1,0 +1,51 @@
+---
+- name: Converge pinned persistent GitLab runners on a trusted Linux host
+  hosts: all
+  become: true
+  gather_facts: true
+  tags: [deploy]
+  vars_files: [versions.yml]
+  tasks:
+    - name: Install Linux runner prerequisites
+      ansible.builtin.apt:
+        name: "{{ ['ca-certificates', 'python3'] + (['docker.io'] if hive_persistent.containerMode == 'hostDocker' else []) }}"
+        update_cache: true
+        cache_valid_time: 3600
+      when: hive_persistent.count | int > 0
+    - name: Create the build user
+      ansible.builtin.user:
+        name: hive-static
+        system: true
+        create_home: true
+        home: /var/lib/hive-runners/home
+        shell: /bin/bash
+        password_lock: true
+      when: hive_persistent.count | int > 0
+    - name: Install host Docker telemetry and conservative orphan cleanup
+      ansible.builtin.include_tasks: host-operations.yml
+      vars:
+        hive_operations_budget: '{{ hive_persistent.cgroupParent }}'
+      when: hive_persistent.containerMode == 'hostDocker' and hive_persistent.count | int > 0
+    - name: Create the pinned binary cache
+      ansible.builtin.file:
+        path: /var/cache/hive-runners
+        state: directory
+        mode: '0755'
+      when: hive_persistent.count | int > 0
+    - name: Fetch and verify the official GitLab runner binary
+      ansible.builtin.get_url:
+        url: 'https://gitlab-runner-downloads.s3.amazonaws.com/v{{ hive_persistent.version }}/binaries/gitlab-runner-linux-{{ hive_arch }}'
+        dest: '/var/cache/hive-runners/gitlab-runner-{{ hive_persistent.version }}-{{ hive_arch }}'
+        checksum: 'sha256:{{ hive_persistent.sha256[hive_arch] }}'
+        mode: '0755'
+      when: hive_persistent.count | int > 0
+    - name: Converge the persistent manager after graceful job completion
+      ansible.builtin.script:
+        cmd: gitlab-persistent.py
+        executable: /usr/bin/python3
+      environment:
+        HIVE_PERSISTENT: '{{ hive_persistent | combine({"binary": "/var/cache/hive-runners/gitlab-runner-" + hive_persistent.version + "-" + hive_arch}) | to_json }}'
+        HIVE_PERSISTENT_TOKEN: "{{ lookup('ansible.builtin.env', 'HIVE_PERSISTENT_TOKEN') }}"
+      register: hive_persistent_result
+      changed_when: "'changed' in hive_persistent_result.stdout_lines"
+      no_log: true

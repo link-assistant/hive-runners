@@ -68,7 +68,10 @@ export function runnerLabels(pool, lease) {
 
 function accepts(pool, labels) {
   return pool.nodes.some((node) =>
-    matchesLabels(labels, runnerLabels(pool, { node }), { implicit: false })
+    matchesLabels(labels, runnerLabels(pool, { node }), {
+      implicit: false,
+      caseSensitive: pool.platform === 'gitlab',
+    })
   );
 }
 

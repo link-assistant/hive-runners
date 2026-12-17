@@ -24,9 +24,10 @@
     mode: '0755'
 - name: Install the host operations program
   ansible.builtin.copy:
-    src: host-operations.py
-    dest: /usr/local/lib/hive-runners/host-operations.py
+    src: '{{ item }}'
+    dest: '/usr/local/lib/hive-runners/{{ item }}'
     mode: '0644'
+  loop: [host-operations.py, gitlab-operations.py]
 - name: Install the GitHub runner Docker adapter
   ansible.builtin.copy:
     src: host-docker.sh

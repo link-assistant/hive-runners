@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { arcScaleSets, runnerHost } from './arc.js';
 import { clusterNodes } from './cluster.js';
 import { k3sCluster } from './k3s.js';
-import { gitlabValues } from './gitlab.js';
+import { gitlabValues, gitlabReleases } from './gitlab.js';
 import {
   hardware,
   integer,
@@ -224,6 +224,8 @@ export async function renderInfrastructure(input, directory) {
         [
           'arc.yml',
           'gitlab.yml',
+          'gitlab-release.yml',
+          'gitlab-retire.yml',
           'versions.yml',
           'bootstrap.yml',
           'inspect.yml',
@@ -236,9 +238,12 @@ export async function renderInfrastructure(input, directory) {
           'host-budget.py',
           'host-operations.yml',
           'host-operations.py',
+          'gitlab-operations.py',
           'host-docker.sh',
           'persistent.yml',
           'persistent.py',
+          'gitlab-persistent.yml',
+          'gitlab-persistent.py',
         ].map(async (name) => [
           name,
           await readFile(
@@ -271,7 +276,22 @@ export async function renderInfrastructure(input, directory) {
       Object.fromEntries(
         Object.entries(config.pools)
           .filter(([, pool]) => pool.platform === 'gitlab')
-          .map(([key, pool]) => [key, gitlabValues(pool)])
+          .map(([key, pool]) => [
+            key,
+            pool.classes ||
+            pool.hostLabel ||
+            pool.containerMode === 'hostDocker'
+              ? Object.fromEntries(
+                  gitlabReleases({
+                    ...pool,
+                    cgroupParent: config.hostBudget?.slice,
+                  }).map(({ name, values }) => [name, values])
+                )
+              : gitlabValues({
+                  ...pool,
+                  cgroupParent: config.hostBudget?.slice,
+                }),
+          ])
       )
     ),
     '.gitignore':

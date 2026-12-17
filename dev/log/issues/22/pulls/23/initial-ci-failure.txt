@@ -1,0 +1,28 @@
+Security run 50050346523 at initial HEAD edfb658e554131833a8424439442a5ce37b24686
+https://github.com/link-assistant/hive-runners/actions/runs/50050346523
+5746: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:32.0433066Z   GIT_CONFIG_KEY_0: init.defaultBranch
+5747: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:32.0433360Z   GIT_CONFIG_VALUE_0: main
+5748: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:32.0433626Z   AUDIT_DIR: examples/universal-app
+5749: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:32.0433903Z   AUDIT_LEVEL: high
+5750: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:32.0434129Z   AUDIT_FIXABLE_LEVEL:
+5751: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:32.0434364Z ##[endgroup]
+5752: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:32.0624804Z Running npm security audit with a 120s budget (warning at 84s).
+5753: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1144955Z ##[error]GHSA-p4f5-76q4-ffq7 [critical] Vite: Network-exposed development server permits remote code execution in vite@>=4.0.0 <6.4.6; npm audit fix resolves it; fails the job (at or above high). https://github.com/advisories/GHSA-p4f5-76q4-ffq7
+5754: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1157721Z ##[warning]GHSA-rfgr-cjwv-66j6 [moderate] node-semver has Regular Expression Denial of Service (ReDoS) in range parsing in semver@>=7.0.0 <7.8.6, semver@>=6.0.0 <6.3.2, semver@<5.7.3; no non-breaking fix available; accepted, this job fails at high. https://github.com/advisories/GHSA-rfgr-cjwv-66j6
+5755: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1160875Z ### npm audit: `examples/universal-app`
+5756: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1161180Z
+5757: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1161475Z 2 advisory(ies); 1 fail this job, which fails at high.
+5758: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1161765Z
+5759: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1162048Z | Advisory | Severity | Packages | Non-breaking fix | Result |
+5760: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1162544Z | --- | --- | --- | --- | --- |
+5761: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1163790Z | [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7) Vite: Network-exposed development server permits remote code execution | critical | vite@>=4.0.0 <6.4.6 | yes | **fails**: at or above high |
+5762: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1165756Z | [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) node-semver has Regular Expression Denial of Service (ReDoS) in range parsing | moderate | semver@>=7.0.0 <7.8.6, semver@>=6.0.0 <6.3.2, semver@<5.7.3 | no | reported |
+5763: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1166700Z
+5764: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1182163Z npm security audit finished in 3s of its 120s budget (exit 1).
+5765: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1202128Z ##[error]Process completed with exit code 1.
+5766: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1263778Z ##[group]Run bash "$GITHUB_WORKSPACE/scripts/run-with-budget-warning.sh" 120 "Live npm deprecation check" node "$GITHUB_WORKSPACE/scripts/check-deprecated-packages.mjs" package-lock.json
+5767: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1265030Z ^[[36;1mbash "$GITHUB_WORKSPACE/scripts/run-with-budget-warning.sh" 120 "Live npm deprecation check" node "$GITHUB_WORKSPACE/scripts/check-deprecated-packages.mjs" package-lock.json^[[0m
+5768: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1291250Z shell: /usr/bin/bash -e {0}
+5769: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1291552Z env:
+5770: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1291778Z   GIT_CONFIG_COUNT: 1
+5771: Audit npm lock (examples/universal-app)	UNKNOWN STEP	2026-12-17T12:14:35.1292047Z   GIT_CONFIG_KEY_0: init.defaultBranch

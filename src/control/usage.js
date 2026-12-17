@@ -6,6 +6,7 @@ import {
   requireValue,
 } from '../config.js';
 import { matchesLabels } from '../labels.js';
+import { gitlabPools } from '../gitlab.js';
 
 export function secureEqual(value, expected) {
   const provided = Buffer.from(typeof value === 'string' ? value : '');
@@ -316,16 +317,21 @@ export function ledger(store, config, now = Date.now) {
       const pool = config.pools[name];
       return (
         belongsTo(pool, repo) &&
-        matchesLabels(job.tag_list, pool.labels ?? [pool.label], {
-          implicit: false,
-        })
+        gitlabPools(pool).some((entry) =>
+          matchesLabels(job.tag_list, entry.labels ?? [entry.label], {
+            implicit: false,
+            caseSensitive: true,
+          })
+        )
       );
     });
     if (eligible.length !== 1) {
       return false;
     }
     const [name] = eligible;
-    const ours = job.runner?.id === config.pools[name].gitlabRunnerId;
+    const ours = gitlabPools(config.pools[name]).some(
+      (pool) => job.runner?.id === pool.gitlabRunnerId
+    );
     const elsewhere = stage > 0 && !ours;
     if (elsewhere && stage < 2 && !job.runner?.id) {
       return false;

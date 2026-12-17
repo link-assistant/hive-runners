@@ -260,7 +260,7 @@ describe('runner class scheduling and labels', () => {
     assert.throws(() => validateConfig(fleet(classes(1))), /priorit/);
   });
 
-  it('refuses packing without the mostAllocated scheduler and classes on GitLab', () => {
+  it('refuses packing without its scheduler and GitLab classes without identities', () => {
     assert.throws(
       () =>
         validateConfig(
@@ -288,7 +288,7 @@ describe('runner class scheduling and labels', () => {
             null
           )
         ),
-      /GitHub pool/
+      /GitLab class runner ID/
     );
   });
 });
@@ -386,7 +386,7 @@ describe('host Docker mode', () => {
             null
           )
         ),
-      /GitLab pools cannot use the host Docker daemon/
+      /hostDocker needs a k3s cluster/
     );
     assert.throws(
       () =>
@@ -517,17 +517,14 @@ describe('k3s cluster configuration', () => {
         ),
       /serves one pool with maxMachines 1/
     );
-    assert.throws(
-      () =>
-        validateConfig(
-          fleet({
-            scope: 'group/project',
-            platform: 'gitlab',
-            gitlabRunnerId: 42,
-          })
-        ),
-      /without GPUs; use Minikube for GitLab/
+    const gitlab = validateConfig(
+      fleet({
+        scope: 'group/project',
+        platform: 'gitlab',
+        gitlabRunnerId: 42,
+      })
     );
+    assert.equal(gitlab.pools.ci.profile, 'k3s');
   });
 
   it('builds the inventory and playbook variables', async () => {

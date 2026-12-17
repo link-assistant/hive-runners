@@ -1,0 +1,16 @@
+https://docs.gitlab.com/api/runners/
+Retrieved 2026-12-17
+HTML SHA256 ab04fb2568985e62dc578762d44bbf21acf881986634d4e8ef527c8196ff97c5
+181: registered to an instance.
+182: To create a new instance, group, or project runner, use the
+183: POST /user/runners
+184: endpoint.
+Use this API to manage existing runners.
+185: Pagination
+186: is available on the following API endpoints (they return 20 items by default):
+1026: no
+1027: The list of tags for the runner
+1028: run_untagged
+1029: boolean
+1030: no
+1031: Specifies if the runner can execute untagged jobs

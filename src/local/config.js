@@ -205,7 +205,9 @@ function poolConfig(id, input, nodes) {
   const memoryMiB = integer(limits.memoryMiB, 128, 65536, 'worker memory MiB');
   const label = match(
     pool.label,
-    /^(?!self-hosted$|linux$|windows$|macos$|x64$|arm64$)[a-z][a-z0-9-]{0,30}$/,
+    platform === 'gitlab'
+      ? slug
+      : /^(?!self-hosted$|linux$|windows$|macos$|x64$|arm64$)[a-z][a-z0-9-]{0,30}$/,
     'dedicated local job label'
   );
   return {
@@ -280,6 +282,7 @@ export function localConfig(input, env = process.env) {
   const routing = checkLabelOverlap(
     Object.values(pools).map((pool) => ({
       name: pool.id,
+      caseSensitive: pool.platform === 'gitlab',
       route: JSON.stringify([
         pool.platform,
         pool.origin,

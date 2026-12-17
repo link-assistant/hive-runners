@@ -1,3 +1,4 @@
+import { gitlabBindings } from './gitlab-bindings.js';
 import { labelList, labelSettings } from './labels.js';
 import { jobOverhead } from './resources.js';
 import { integer, requireValue } from './validation.js';
@@ -60,7 +61,7 @@ function classMax(value, computed, label) {
 }
 
 function oneClass(input, name, context) {
-  const { pool, nodes, overhead, inheritedLabels } = context;
+  const { pool, nodes, overhead, inheritedLabels, platform } = context;
   const label = `Class ${name} of pool ${pool}`;
   requireValue(className.test(name), `Invalid runner class name ${name}`);
   requireValue(
@@ -108,9 +109,12 @@ function oneClass(input, name, context) {
     priorityClassName: `hive-${scaleSet}`,
     ...labelSettings(
       {
+        platform,
         labels: [
           ...inheritedLabels,
-          ...labelList(input.labels, 'class labels'),
+          ...labelList(input.labels, 'class labels', {
+            caseSensitive: platform === 'gitlab',
+          }),
         ],
         hostLabel: input.hostLabel,
       },
@@ -141,10 +145,6 @@ export function classSettings(
     return {};
   }
   requireValue(
-    platform === 'github',
-    'Runner classes create ARC scale sets and need a GitHub pool'
-  );
-  requireValue(
     input.classes &&
       typeof input.classes === 'object' &&
       !Array.isArray(input.classes) &&
@@ -157,11 +157,30 @@ export function classSettings(
     nodes,
     overhead,
     inheritedLabels: labels.slice(1),
+    platform,
   };
   const classes = Object.fromEntries(
     Object.entries(input.classes).map(([name, value]) => [
       name,
-      oneClass(value, name, context),
+      {
+        ...oneClass(value, name, context),
+        ...(platform === 'gitlab'
+          ? {
+              ...gitlabBindings(value.gitlabRunners),
+              gitlabRunnerId: value.gitlabRunners
+                ? undefined
+                : integer(
+                    value.gitlabRunnerId,
+                    1,
+                    Number.MAX_SAFE_INTEGER,
+                    'GitLab class runner ID'
+                  ),
+              credentialsEnv: value.gitlabRunners
+                ? undefined
+                : gitlabTokenVariable(value.credentialsEnv),
+            }
+          : {}),
+      },
     ])
   );
   return { classes, packing };
@@ -229,4 +248,12 @@ export function schedulerConfiguration() {
       },
     ],
   };
+}
+
+function gitlabTokenVariable(value) {
+  requireValue(
+    typeof value === 'string' && /^[A-Z_][A-Z0-9_]*$/.test(value),
+    'Invalid GitLab class token variable'
+  );
+  return value;
 }

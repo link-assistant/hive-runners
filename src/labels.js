@@ -16,7 +16,12 @@ const labelPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const fold = (label) => label.toLowerCase();
 
 /** Accept a single label or a list and return a de-duplicated list. */
-export function labelList(value, name = 'runner labels') {
+export function labelList(
+  value,
+  name = 'runner labels',
+  { caseSensitive = false } = {}
+) {
+  const normalize = caseSensitive ? (label) => label : fold;
   const list = value === undefined ? [] : [value].flat();
   requireValue(list.length <= 100, `At most 100 ${name}`);
   const result = [];
@@ -25,7 +30,7 @@ export function labelList(value, name = 'runner labels') {
       typeof label === 'string' && labelPattern.test(label),
       `Invalid ${name}: ${label}`
     );
-    if (!result.some((item) => fold(item) === fold(label))) {
+    if (!result.some((item) => normalize(item) === normalize(label))) {
       result.push(label);
     }
   }
@@ -43,17 +48,29 @@ export function customLabels(labels) {
  * in fleet mode, the dedicated label in local mode).
  */
 export function labelSettings(input, primary, { inherited } = {}) {
+  const options = { caseSensitive: input.platform === 'gitlab' };
   const labels = labelList(
-    [primary, ...labelList(input.labels ?? inherited?.labels, 'runner labels')],
-    'runner labels'
+    [
+      primary,
+      ...labelList(input.labels ?? inherited?.labels, 'runner labels', options),
+    ],
+    'runner labels',
+    options
   );
   requireValue(
-    customLabels(labels).length > 0,
+    options.caseSensitive || customLabels(labels).length > 0,
     'A pool needs at least one custom label besides the GitHub defaults'
   );
   requireValue(
     input.hostLabel === undefined || typeof input.hostLabel === 'boolean',
     'hostLabel must be true or false'
+  );
+  requireValue(
+    !options.caseSensitive ||
+      labels.length +
+        Number((input.hostLabel ?? inherited?.hostLabel) === true) <=
+        50,
+    'GitLab runners accept at most 50 tags including a host label'
   );
   const priority = input.priority ?? inherited?.priority;
   return {
@@ -70,31 +87,39 @@ export function labelSettings(input, primary, { inherited } = {}) {
  * of the runner's labels (case-insensitive on GitHub). A job must also name at
  * least one custom label, so `[self-hosted]` alone never reaches a pool.
  */
-export function matchesLabels(jobLabels, poolLabels, { implicit = true } = {}) {
+export function matchesLabels(
+  jobLabels,
+  poolLabels,
+  { implicit = true, caseSensitive = false } = {}
+) {
+  const normalize = caseSensitive ? (label) => label : fold;
   if (!Array.isArray(jobLabels) || jobLabels.length === 0) {
     return false;
   }
-  const offered = new Set(poolLabels.map(fold));
+  const offered = new Set(poolLabels.map(normalize));
   if (implicit) {
     for (const label of implicitLabels) {
       offered.add(label);
     }
   }
-  const custom = new Set(customLabels(poolLabels).map(fold));
+  const custom = new Set(
+    (caseSensitive ? poolLabels : customLabels(poolLabels)).map(normalize)
+  );
   return (
     jobLabels.every(
-      (label) => typeof label === 'string' && offered.has(fold(label))
-    ) && jobLabels.some((label) => custom.has(fold(label)))
+      (label) => typeof label === 'string' && offered.has(normalize(label))
+    ) && jobLabels.some((label) => custom.has(normalize(label)))
   );
 }
 
 /** True when both lists hold the same labels, ignoring order and case. */
-export function sameLabels(left, right) {
-  const folded = (list) => [...new Set(list.map(fold))].sort().join('\n');
+export function sameLabels(left, right, { caseSensitive = false } = {}) {
+  const normalize = caseSensitive ? (label) => label : fold;
+  const folded = (list) => [...new Set(list.map(normalize))].sort().join('\n');
   return (
     Array.isArray(left) &&
     left.every((label) => typeof label === 'string') &&
-    left.length === new Set(left.map(fold)).size &&
+    left.length === new Set(left.map(normalize)).size &&
     folded(left) === folded(right)
   );
 }
@@ -110,8 +135,13 @@ export function checkLabelOverlap(entries) {
       if (left.route !== right.route) {
         continue;
       }
-      const shared = customLabels(left.labels).filter((label) =>
-        customLabels(right.labels).some((other) => fold(other) === fold(label))
+      const normalize = left.caseSensitive ? (label) => label : fold;
+      const comparable = (labels) =>
+        left.caseSensitive ? labels : customLabels(labels);
+      const shared = comparable(left.labels).filter((label) =>
+        comparable(right.labels).some(
+          (other) => normalize(other) === normalize(label)
+        )
       );
       requireValue(
         shared.length === 0 ||

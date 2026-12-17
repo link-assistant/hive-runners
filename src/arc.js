@@ -2,7 +2,12 @@ import { isIP } from 'node:net';
 import { fileURLToPath, URL } from 'node:url';
 import { match, projectPool, requireValue } from './config.js';
 import { githubRunnerAuth } from './github.js';
-import { gitlabRunnerAuth, gitlabValues } from './gitlab.js';
+import {
+  gitlabRunnerAuth,
+  gitlabValues,
+  gitlabReleases,
+  gitlabPools,
+} from './gitlab.js';
 import { runProcess } from './process.js';
 import {
   mostAllocatedScheduler,
@@ -379,6 +384,8 @@ function runnerVariables(pool, { group, drained, machine, nodes, minimum }) {
       ? {
           hive_gitlab_version: pool.gitlabChartVersion,
           hive_gitlab_values: gitlabValues(pool, drained),
+          hive_gitlab_releases: gitlabReleases(pool, drained, placement),
+          hive_priority_classes: priorityClasses(pool),
         }
       : {
           hive_arc_version: pool.arcVersion,
@@ -463,7 +470,11 @@ export function runnerHost({
     const credentials = !deploying
       ? {}
       : gitlab
-        ? await gitlabRunnerAuth(pool, { env, fetcher }, { ip })
+        ? await gitlabAuthentication(
+            pool,
+            { env, fetcher },
+            { ip, machine, nodes }
+          )
         : await prepareGithub(pool, group);
     const drained = operation === 'deploy-drained';
     const inventory = {
@@ -509,3 +520,18 @@ function runnerStatus(output) {
 }
 
 export const arcHost = runnerHost;
+
+async function gitlabAuthentication(pool, options, { ip, machine, nodes }) {
+  if (!pool.classes && !pool.hostLabel && pool.containerMode !== 'hostDocker') {
+    return gitlabRunnerAuth(pool, options, { ip });
+  }
+  const releases = gitlabReleases(pool, false, { machine, nodes });
+  return Object.fromEntries(
+    await Promise.all(
+      gitlabPools(pool, { machine, nodes }).map(async (entry, index) => [
+        releases[index].name,
+        await gitlabRunnerAuth(entry, options, { ip }),
+      ])
+    )
+  );
+}

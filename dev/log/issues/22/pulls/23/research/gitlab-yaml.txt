@@ -1,0 +1,9 @@
+https://docs.gitlab.com/ci/yaml/
+Retrieved 2026-12-17
+HTML SHA256 c10f17626b58caf61fe3f72290d012506d175b65d839ade0f010e00384f70761
+10701: Supported values
+10702: :
+10703: An array of tag names, which are case-sensitive.
+10704: An empty array (
+10705: []
+10706: ), to remove tags inherited from

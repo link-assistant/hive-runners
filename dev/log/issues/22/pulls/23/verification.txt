@@ -1,0 +1,28 @@
+Baseline: edfb658e554131833a8424439442a5ce37b24686
+Probe: node experiments/issue22-reproduce.mjs <disposable extracted baseline>
+All five contracts failed before the change:
+k3s: refused (A k3s cluster runs ARC scale sets without GPUs; use Minikube for GitLab and GPU pools)
+classes: refused (Runner classes create ARC scale sets and need a GitHub pool)
+hostDocker: refused (GitLab pools cannot use the host Docker daemon)
+persistent: refused (Persistent pools require GitHub)
+GitLab exact tags: incorrectly case folded
+
+Current probe:
+k3s: accepted
+classes: accepted
+hostDocker: accepted
+persistent: accepted
+GitLab exact tags: correct
+
+Chart verification:
+Rendered 9 pinned official chart releases; all native TOML parsed.
+Command: node experiments/issue22-render.mjs <Helm 3.21.1> <official GitLab chart 0.95.0 archive>
+Helm ARM64 binary SHA256: 9b3deeecb56c4795aa806858fa4d6388c049e3edfcd771723bd12c1cbef66893 (repository pin)
+Ansible core 2.19.3 / Python 3.12: syntax checks pass for gitlab.yml and gitlab-persistent.yml.
+Focused Node tests: 73 passed, including final exact local-tag regression; same-revision hosted checks recorded on PR.
+Repository check: lint, formatting and duplication passed (5.27% duplicated lines).
+Root/example npm audit: high threshold passes, moderate semver advisory is still reported.
+Live acceptance: unfinished; see README.md for exact scopes/hosts missing.
+Secrets: all 775 tracked regular files passed pinned Secretlint 14.0.0.
+Syntax: 293 files, 0 failures. Line limits: 424 files pass. Required docs: 4 pass.
+Package dry run: 266318 compressed bytes (budget 164626432).

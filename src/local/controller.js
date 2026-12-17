@@ -148,8 +148,12 @@ function nodesFor(pool, job) {
   if (!pool.hostLabel) {
     return pool.nodes;
   }
-  const named = new Set(job.labels.map((label) => label.toLowerCase()));
-  const pinned = pool.nodes.filter((node) => named.has(node.toLowerCase()));
+  const normalize =
+    pool.platform === 'gitlab'
+      ? (label) => label
+      : (label) => label.toLowerCase();
+  const named = new Set(job.labels.map(normalize));
+  const pinned = pool.nodes.filter((node) => named.has(normalize(node)));
   return pinned.length ? pinned : pool.nodes;
 }
 
