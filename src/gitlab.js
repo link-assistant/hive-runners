@@ -228,6 +228,8 @@ kill -QUIT "$pid" || exit 0
 while kill -0 "$pid" 2>/dev/null; do sleep 1; done`;
 
 export function gitlabValues(pool, drained = false) {
+  // Fleet process scripts run directly in dedicated native Kubernetes job pods;
+  // persistent process runners use the host shell executor instead.
   const { job } = pool;
   const limits = k8sResources(job).limits;
   if (pool.cpuLimit) {

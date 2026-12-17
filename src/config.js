@@ -195,10 +195,9 @@ function clusterSettings(pool, platform, capacity) {
     ),
   };
   requireValue(
-    (platform !== 'gitlab' || cluster.containerMode !== 'process') &&
-      (cluster.isolation !== 'job' ||
-        cluster.containerMode === 'kubernetes-novolume'),
-    'GitLab requires Kubernetes and job isolation requires unprivileged Kubernetes jobs'
+    cluster.isolation !== 'job' ||
+      cluster.containerMode === 'kubernetes-novolume',
+    'Job isolation requires unprivileged Kubernetes jobs'
   );
   return {
     ...cluster,

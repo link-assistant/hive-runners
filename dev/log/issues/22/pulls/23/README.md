@@ -45,6 +45,13 @@ manager must run on the node owning its mounted socket. These are native adapter
 contracts with validation and regression coverage. Duplicate identities and
 missing host bindings fail before deployment.
 
+The final parity audit also reproduced the fleet `process` configuration refusal.
+GitLab's native Kubernetes executor runs these scripts directly in dedicated job
+pods, retaining resource limits, placement and tokenless/unprivileged policies.
+The new positive regression fails before removing the obsolete platform guard;
+the existing explicit job-isolation restriction remains enforced. This native
+adapter does not execute fleet scripts inside the polling manager.
+
 GitLab's persistent runner is one root-owned manager per pool/host with bounded
 job concurrency, rather than one GitHub listener registration per slot. The
 build user is unprivileged for shell execution. Upgrades and count changes send
@@ -83,7 +90,7 @@ repository's existing high-severity PR threshold.
 | Private repository/project and organization/group restrictions | PAT/App/gh and scoped runner groups unchanged | Auth token verification, project lock or exact private group project enumeration; existing infrastructure tests |
 | Runner create/list/tag APIs and CLI | Existing GitHub group/label commands unchanged | API tag arrays and create/tag CLI support; new CLI regression |
 | Self-managed origin, egress, CA | Existing GitHub cloud boundary retained | Existing HTTPS origin and CA paths also used by persistent adapter; existing fixtures |
-| Fleet process / Kubernetes / privileged jobs | ARC process, Kubernetes novolume, DinD unchanged | Native Kubernetes or DinD; persistent shell covers trusted process execution. A process fleet pool remains refused rather than silently selecting a wrong executor |
+| Fleet process / Kubernetes / privileged jobs | ARC process, Kubernetes novolume, DinD unchanged | Native Kubernetes job pods execute fleet process scripts with the same tokenless/resource policies; DinD retained; persistent shell runs trusted host processes. Process regression and official chart render |
 | Fixed CPU/RAM/disk/GPU sizing | Existing sizing and resource policies | Kubernetes job limits/requests, tokenless pod patch and GPU patch retained; new class CPU-limit test |
 | Classes, priorities, warm policy and packing | ARC class assertions retained | Per-class identity/release/Secret, requests, non-preempting priority, MostAllocated scheduler; new class fixture |
 | Labels, subsets, overlaps and host placement | Existing case-insensitive behavior/default labels retained | Exact tags, no implicit defaults, distinct per-host identity and node selector; class/placement tests |
@@ -157,7 +164,7 @@ manager to meet the operator wait deadline; retrying all script failures.
    assertions. Done.
 3. Run focused regressions and host fixtures; check render, example configs,
    Ansible syntax, lint, formatting, duplication, package contents and secrets.
-   Passed focused checks, nine official chart renders and native TOML parsing, both Ansible syntax checks, lint, formatting and duplication. `verification.txt` preserves the bounded summary; full development logs remain in `/tmp/issue22-*.log`.
+   Passed focused checks, ten official chart renders and native TOML parsing, both Ansible syntax checks, lint, formatting and duplication. `verification.txt` preserves the bounded summary; full development logs remain in `/tmp/issue22-*.log`.
 4. Commit the complete batch, validate that exact candidate, inspect the whole
    diff, and push only `issue-22-35fb953998cf`. Await all same-SHA CI conclusions
    and fix all failures together. Initial batch `b0d6f19` pushed; all ten

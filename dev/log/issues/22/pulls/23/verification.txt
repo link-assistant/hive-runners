@@ -15,11 +15,13 @@ persistent: accepted
 GitLab exact tags: correct
 
 Chart verification:
-Rendered 9 pinned official chart releases; all native TOML parsed.
+Rendered 10 pinned official chart releases, including fleet process mode; all native TOML parsed.
 Command: node experiments/issue22-render.mjs <Helm 3.21.1> <official GitLab chart 0.95.0 archive>
 Helm ARM64 binary SHA256: 9b3deeecb56c4795aa806858fa4d6388c049e3edfcd771723bd12c1cbef66893 (repository pin)
 Ansible core 2.19.3 / Python 3.12: syntax checks pass for gitlab.yml and gitlab-persistent.yml.
-Focused Node tests: 73 passed, including final exact local-tag regression; same-revision hosted checks recorded on PR.
+Focused Node tests: 79 passed, including package acceptance and fleet process mode; same-revision hosted checks recorded on PR.
+Fleet process regression: rejected before the guard fix, accepted afterward with unprivileged tokenless Kubernetes job pods.
+GitLab-focused Bun/Deno suites: 20 passed on each runtime.
 Repository check: lint, formatting and duplication passed (5.27% duplicated lines).
 Root/example npm audit: high threshold passes, moderate semver advisory is still reported.
 Live acceptance: unfinished; see README.md for exact scopes/hosts missing.

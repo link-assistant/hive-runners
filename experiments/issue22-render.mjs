@@ -25,6 +25,10 @@ const plain = validateConfig({
 }).pools.ci;
 const cases = [
   plain,
+  validateConfig({
+    version: 1,
+    pools: { ci: { ...plain, containerMode: 'process' } },
+  }).pools.ci,
   classes,
   { ...classes, packing: 'spread' },
   {

@@ -49,6 +49,27 @@ const fetcher = async (url, options) => {
 };
 
 describe('GitLab feature parity', () => {
+  it('runs fleet process scripts in bounded unprivileged native job pods', () => {
+    const pool = validateConfig(
+      input({ containerMode: 'process', runnerImage: 'node:24-alpine' })
+    ).pools.ci;
+    const values = gitlabValues(pool);
+    assert.equal(pool.containerMode, 'process');
+    assert.match(values.runners.config, /executor = "kubernetes"/);
+    assert.match(values.runners.config, /image = "node:24-alpine"/);
+    assert.match(values.runners.config, /privileged = false/);
+    assert.match(values.runners.config, /allow_privilege_escalation = false/);
+    assert.match(values.runners.config, /cpu_request = "[0-9]+m"/);
+    assert.match(values.runners.config, /automountServiceAccountToken/);
+    assert.equal(values.volumes, undefined);
+    assert.equal(values.runners.config.includes('[runners.docker]'), false);
+    assert.throws(
+      () =>
+        validateConfig(input({ containerMode: 'process', isolation: 'job' })),
+      /job isolation/i
+    );
+  });
+
   it('uses exact tags while keeping GitHub label matching case insensitive', () => {
     assert.equal(matchesLabels(['Build'], ['build']), true);
     assert.equal(

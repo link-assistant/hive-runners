@@ -33,7 +33,10 @@ scheduler setting uses the shared k3s scheduler profile. The default scheduler
 uses a spread preference across k3s nodes. GitLab keeps one long-lived polling
 manager available for the whole class maximum, including its configured minimum
 and warm capacity. Like ARC Kubernetes mode, job pods are created after acquisition;
-Hive does not precreate idle GitLab job pods.
+Hive does not precreate idle GitLab job pods. Fleet `process` runs the job script
+directly in a dedicated unprivileged native Kubernetes job pod using `runnerImage`.
+It shares the resource, tokenless pod and placement policies with
+`kubernetes-novolume`; host shell execution belongs to persistent pools.
 
 For exact host placement, add `hostLabel true` and a host binding map to the pool
 or class. Its keys must cover the selected inventory nodes:
@@ -55,8 +58,8 @@ are removed. A failed drain preserves the release for another reconciliation.
 
 Minikube supports CPU and NVIDIA GPU jobs through the Kubernetes executor. k3s
 supports CPU pools on inventory nodes. Paid GitLab pools require one runner
-identity; per-host identity maps are for private pools. GPU k3s, paid host Docker and mixed
-untrusted process pools retain their existing refusals on both platforms.
+identity; per-host identity maps are for private pools. GPU k3s, paid host Docker and
+job-isolation process pools retain their existing refusals on both platforms.
 
 ## Persistent Linux runners
 
