@@ -160,10 +160,22 @@ manager to meet the operator wait deadline; retrying all script failures.
    Passed focused checks, nine official chart renders and native TOML parsing, both Ansible syntax checks, lint, formatting and duplication. `verification.txt` preserves the bounded summary; full development logs remain in `/tmp/issue22-*.log`.
 4. Commit the complete batch, validate that exact candidate, inspect the whole
    diff, and push only `issue-22-35fb953998cf`. Await all same-SHA CI conclusions
-   and fix all failures together. Pending.
+   and fix all failures together. Initial batch `b0d6f19` pushed; all ten
+   same-revision workflows collected. Eight passed; both runtime workflows
+   exposed the same package-file expectation missing the new GitLab guide.
+   The expectation now retains every existing entry and adds the guide.
+   Final candidate hosted verification is recorded in the PR.
 5. Update PR title/body, retain `Fixes #22`, inspect new review findings and mark
    ready after implementation checks. Keep live acceptance explicitly unfinished
-   and the PR unmerged. Pending.
+   and the PR unmerged. Title/body updated and marked ready; final candidate
+   review-app observation and hosted results are recorded in the PR.
+
+Both failed runtime logs were preserved locally in `ci-logs/` before the next
+batch. [Push run](https://github.com/link-assistant/hive-runners/actions/runs/50056523404)
+reported the assertion at log lines 5264 (Node), 7120 (Bun) and 9863 (Deno).
+The [ready run](https://github.com/link-assistant/hive-runners/actions/runs/50056597344)
+confirmed the same sole failing test at lines 7557 (Deno), 9844 (Node) and 11702
+(Bun). The unchanged test reproduced locally before the expectation update.
 
 Reproduce the original missing-feature failure with a GitLab `classes` pool,
 `cluster.kind k3s`, a persistent GitLab pool or private host Docker configuration:
