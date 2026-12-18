@@ -61,6 +61,8 @@ supports CPU pools on inventory nodes. Paid GitLab pools require one runner
 identity; per-host identity maps are for private pools. GPU k3s, paid host Docker and
 job-isolation process pools retain their existing refusals on both platforms.
 
+The k3s server and then the configured agents determine placement order. Extra identity bindings are invalid. When splitting a ceiling across hosts, the first hosts get any remainder. A zero-slot release has no polling manager. The authenticated Jobs API confirms the runner ID for metering. Shared tags use configured priority for queued demand until an authorized identity is known. See [pooled API quotas](hive-runners-local.md) and [completion metrics](hive-runners.md#job-completion-metrics).
+
 ## Persistent Linux runners
 
 The [persistent example](../examples/hive-runners/gitlab-persistent.lino) pins

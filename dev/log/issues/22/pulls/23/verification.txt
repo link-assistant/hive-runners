@@ -28,3 +28,10 @@ Live acceptance: unfinished; see README.md for exact scopes/hosts missing.
 Secrets: all 775 tracked regular files passed pinned Secretlint 14.0.0.
 Syntax: 293 files, 0 failures. Line limits: 424 files pass. Required docs: 4 pass.
 Package dry run: 266318 compressed bytes (budget 164626432).
+
+Follow-up on 2026-12-18
+Red tests on the pre-fix implementation included routing, changed retry eligibility, physical placement, host distribution, exact tag weights, overlapping ARC prefixes and native cleanup.
+Node runner contracts passed (111). Bun and frozen Deno runner plus delivery tests passed (115 each).
+Node delivery, release-preflight, workflow-reliability and pipeline-status passed (93).
+Python native GitLab fixture passed (2). All three npm audit summaries report zero vulnerabilities.
+Strict delivery check returns 1 for 15 outstanding external requirements. See delivery.md.

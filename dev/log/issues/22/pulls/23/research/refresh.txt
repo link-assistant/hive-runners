@@ -1,0 +1,8 @@
+2026-12-18 UTC  SHA-256 of retrieved HTML and source URL
+f1a63571c88b14af948bdaf59f44809005fc54323e6f161f1877c37535ad16ee https://runs-on.com/monitoring/
+e651d5426040aa36439e22a7e953b92b13da90caeef44910f57e0ce120de5bdb https://docs.cloud.google.com/build/docs/private-pools/private-pools-overview
+d51e167a3da1501f876f56b9ebfc5b40f03c987c1ea9c795444a71fc27bfe166 https://learn.microsoft.com/en-us/azure/devops/managed-devops-pools/overview?view=azure-devops
+89e02b463ef5c4e8c078bb5d838abb9ce863ffe09e0bba9e8ee09104321cd70f https://circleci.com/docs/runner/runner-overview/
+0688126c77016173f8ab5a9abd05f0857e63ad1f0bf8c6f96a393deabb1fd240 https://docs.github.com/en/actions/tutorials/use-actions-runner-controller/deploy-runner-scale-sets
+ffbe15aa52f66aebf4e0aff6767ca2865c5719b284749529ccd445aa873bc9bf https://docs.gitlab.com/api/jobs/
+2c8e341d6078753a3d50cf15a7379e91f174653e08b10598c0b3fb92fa420fc4 https://docs.gitlab.com/administration/settings/user_and_ip_rate_limits/

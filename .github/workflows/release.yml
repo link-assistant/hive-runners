@@ -520,6 +520,10 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: bash scripts/preflight-credentials.sh
 
+      - name: Require independent live evidence before publishing
+        if: ${{ !cancelled() }}
+        run: node scripts/check-delivery.mjs --preflight
+
   # Release - only runs on main after tests pass (for push events)
   release:
     name: Release
@@ -1098,3 +1102,7 @@ jobs:
           RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           HEAD_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || github.ref }}
         run: bash scripts/check-pipeline-status.sh
+
+      - name: Check delivery evidence and list outstanding external prerequisites
+        if: ${{ !cancelled() }}
+        run: node scripts/check-delivery.mjs

@@ -147,6 +147,14 @@ Copy any of the packaged `index.lino`, `portal.lino`, `guide.lino`, and `hive.cs
 
 The CLI writes Links Notation by default. Use `--json` for JSON command output. The account client and portal use `text/vnd.links-notation` for `/v1/` requests. Existing JSON configuration files and JSON clients remain supported. Set a supplier’s `notation` to `json` if it uses JSON. Both sides of a wholesale connection must support resource quotes. GitHub, GitLab, Stripe, Terraform and Grafana use their own required formats.
 
+### Job completion metrics
+
+Webhook routing checks every requested label against the authorized pool or class. GitHub labels ignore case and GitLab tags match exactly. For overlapping labels, queued demand follows priority. Completion requires the matching ARC name pattern or verified GitLab runner ID to count toward usage. A shorter scale-set prefix cannot claim another set's charges.
+
+The ledger commits per-pool counters once per completed job with valid timestamps, including on webhook redelivery. Collection starts with the first such completion after upgrade. `hive_finished_jobs_total` counts all outcomes including cancellation. `hive_failed_jobs_total` counts failure, timeout and startup failure. `hive_execution_seconds_total` uses actual elapsed time and `hive_charged_cents_total` uses the settled debit after caps, rounding and available credit.
+
+For mean queue time by pool over an hour use `increase(hive_queue_seconds_total[1h]) / increase(hive_queue_samples_total[1h])`. GitHub uses creation to start, while GitLab supplies `queued_duration`. Missing or negative waits contribute to neither counter. A window with no samples has no mean.
+
 ## Sell runner minutes or procure capacity
 
 Create a dedicated repository pool and account for each customer. Start it at zero baseline machines and zero warm runners. Issue a unique account key at least 32 characters long, and distribute it to the customer privately. Set the rate in integer USD cents per runner minute. The portal accepts the key and lets customers buy credit, start an activation for up to an hour, and end it. The CLI supports the same operations through the `account-*` commands with `HIVE_ACCOUNT_KEY` set. Scripts can use the `runnerAccount` library client.

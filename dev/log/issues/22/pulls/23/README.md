@@ -210,3 +210,22 @@ GPU jobs; private GitHub and GitLab end-to-end jobs on native macOS/Windows.
 These are blocked on authorized external scopes and hosts, and remain unfinished.
 This document and PR must not present them as passing or treat green CI as their
 replacement.
+
+## Follow-up audit on 2026-12-18
+
+The [new review request](follow-up.json) expanded the scope. The [delivery ledger](delivery.md) maps all 16 closed issues and five merged PRs through #21, the current issue and the new feedback. The full descriptions and historical acceptance decisions are in [history.jsonl](history.jsonl) and [PR 2 feedback](pr2-feedback.jsonl). The first review cycle and the initial CI evidence above are historical.
+
+The [competitor survey](../../../../../../docs/case-studies/issue-1/competitors.md) adds CircleCI, Azure and Google managed pools. The [source inventory](research/refresh.txt) preserves the URLs and digests. RunsOn and ARC motivated measuring waiting time separately from execution. The [GitLab Jobs API](https://docs.gitlab.com/api/jobs/) provides queued duration. The [rate limit documentation](https://docs.gitlab.com/administration/settings/user_and_ip_rate_limits/) describes request budgets. Self-managed servers may omit these headers, so the GitLab quota probe is opt-in. The ledger records completion counters atomically with settlement. Aggregation by configured pool bounds metric cardinality and keeps private job names out of labels.
+
+### Reproduced defects
+
+- With a primary GitHub label plus an unsupported label, the former webhook filter admitted an incompatible job. It also missed aliases and classes. Two ARC names with a common prefix could charge the shorter name. Tests now check subsets, host, priority, secret and the full ARC scale-set name. GitLab uses exact tags and the server's runner ID.
+- With a low pooled threshold reading but a missing or exhausted physical scope, placement ignored the scope. Both modes now apply physical budgets before reserving work. GitLab weights preserve case. API rules use the highest usage fraction per platform.
+- Changing a GitLab failure reason between listing and retry allowed a stale write. Revalidate eligibility, current attempt and retry count before posting.
+- Splitting three slots over two hosts could allocate four. Both providers now preserve the exact ceiling and use inventory order. A reordered binding map cannot move the remainder.
+- Linux truncates versioned executable names. Cleanup now recognizes a versioned manager and retains its resources. Drain timeout preserves credentials. Count zero removes stale credentials even after a missing unit file.
+- The initial moderate semver advisories are resolved in the updated npm and Deno dependency graphs. The three npm projects each reported zero advisories.
+
+### Independent prerequisites
+
+On main revision a1038e8, [Security](https://github.com/link-assistant/hive-runners/actions/runs/49114362985) lines 154–155 reported refused dependency comparison. [Example app](https://github.com/link-assistant/hive-runners/actions/runs/49114362996) line 150 reported unavailable Pages. [Checks and release](https://github.com/link-assistant/hive-runners/actions/runs/49114363084) lines 152 and 158–160 reported a 404 for the npm OIDC exchange. The registry now lists 0.11.31. Repository secret names did not include NPM_TOKEN. No successful OIDC-only publication, release tag or private job was established. The ledger lists the precise remaining acceptance runs. Neither fixtures nor a successful PR gate can discharge them.

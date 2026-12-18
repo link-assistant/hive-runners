@@ -1,5 +1,7 @@
 # First npm publication
 
+The 2026-12-18 registry check found version `0.11.31`. For an existing package, skip bootstrap and verify the trusted publisher and token removal below. A registry lookup alone cannot confirm a successful token-free publish.
+
 Use this runbook when Release Preflight reports that npm has no package
 `@link-assistant/hive-runners`. The existing workflow already accepts the
 `NPM_TOKEN` bootstrap secret; changing the workflow cannot supply the missing npm
