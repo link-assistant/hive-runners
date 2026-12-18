@@ -19,17 +19,20 @@ export const pooledResources = Object.freeze([
   'cpu',
   'disk',
   'githubApi',
+  'gitlabApi',
 ]);
 const environmentNames = {
   ram: 'RAM',
   cpu: 'CPU',
   disk: 'DISK',
   githubApi: 'GITHUB_API',
+  gitlabApi: 'GITLAB_API',
 };
 const defaults = {
   ram: { threshold: defaultThreshold, strategy: 'enqueue' },
   cpu: { threshold: defaultThreshold, strategy: 'enqueue' },
   disk: { threshold: defaultThreshold, strategy: 'enqueue' },
+  gitlabApi: { threshold: 7500, strategy: 'dequeue-one-at-a-time' },
   githubApi: { threshold: 7500, strategy: 'dequeue-one-at-a-time' },
 };
 const percent = /^([0-9]{1,3})(?:\.([0-9]{1,2}))?%$/;
@@ -89,12 +92,13 @@ function sourceOf(resource, rule) {
     );
     return { kind: 'statfs', path };
   }
-  if (resource === 'githubApi') {
+  if (['githubApi', 'gitlabApi'].includes(resource)) {
+    const platform = resource.slice(0, -3);
     requireValue(
-      kind === undefined || kind === 'github',
-      `Unsupported githubApi admission source ${kind}`
+      kind === undefined || kind === platform,
+      `Unsupported ${resource} admission source ${kind}`
     );
-    return { kind: 'github' };
+    return { kind: platform };
   }
   const builtin = kind ?? (resource === 'ram' ? 'meminfo' : 'load5');
   if (builtin === 'cgroup' && resource === 'ram') {
@@ -190,14 +194,17 @@ function weightsOf(value) {
         'Use (label NAME WEIGHT) admission weights'
       );
       return [
-        labelList(pair[0], 'weight label')[0].toLowerCase(),
+        labelList(pair[0], 'weight label')[0],
         integer(pair[1], 1, 64, 'admission weight'),
       ];
     }
   );
   return {
     default: integer(weights.default ?? 1, 1, 64, 'default admission weight'),
-    labels: Object.fromEntries(entries),
+    tags: Object.fromEntries(entries),
+    labels: Object.fromEntries(
+      entries.map(([name, value]) => [name.toLowerCase(), value])
+    ),
   };
 }
 
@@ -242,9 +249,10 @@ export function admissionConfig(
     .filter(
       (resource) =>
         Object.hasOwn(block, resource) ||
-        resource !== 'githubApi' ||
-        github ||
-        env.HIVE_ADMISSION_GITHUB_API_SOURCE
+        !resource.endsWith('Api') ||
+        (resource === 'githubApi' && github) ||
+        env[`HIVE_ADMISSION_${environmentNames[resource]}_SOURCE`] ||
+        env[`HIVE_ADMISSION_${environmentNames[resource]}_THRESHOLD`]
     )
     .map((resource) => ruleOf(resource, block[resource], env, budgetSlice))
     .concat(custom.map(([resource, rule]) => ruleOf(resource, rule, env)));
@@ -264,10 +272,15 @@ export function admissionConfig(
   };
 }
 
-export function jobWeight(admission, labels = []) {
+export function jobWeight(admission, labels = [], platform = 'github') {
+  const gitlab = platform === 'gitlab';
+  const weights = gitlab ? admission.weights.tags : admission.weights.labels;
   return Math.max(
     admission.weights.default,
-    ...labels.map((label) => admission.weights.labels[label.toLowerCase()] ?? 0)
+    ...labels.map((label) => {
+      const key = gitlab ? label : label.toLowerCase();
+      return Object.hasOwn(weights, key) ? weights[key] : 0;
+    })
   );
 }
 
@@ -316,6 +329,10 @@ const readers = {
       total: info.blocks * info.bsize,
     };
   },
+  gitlab(source, { gitlabUsage }) {
+    requireValue(gitlabUsage, 'No GitLab pool reports API usage');
+    return gitlabUsage();
+  },
   github(source, { githubUsage }) {
     requireValue(githubUsage, 'No GitHub pool reports API usage');
     return githubUsage();
@@ -348,6 +365,7 @@ export async function pooledReadings(admission, dependencies = {}) {
     run,
     cpus = availableParallelism(),
     githubUsage,
+    gitlabUsage,
     now = Date.now,
   } = dependencies;
   const readings = {};
@@ -356,7 +374,7 @@ export async function pooledReadings(admission, dependencies = {}) {
     try {
       const reading = await readers[
         source.kind.startsWith('load') ? 'load' : source.kind
-      ](source, { read, statfs, run, cpus, githubUsage });
+      ](source, { read, statfs, run, cpus, githubUsage, gitlabUsage });
       validateReading(resource, reading);
       readings[resource] = {
         ...reading,
@@ -376,6 +394,7 @@ export function claimOf(resource, limits) {
     disk: limits.diskMiB * mebibyte,
     cpu: limits.cpuMillis / 1000,
     githubApi: 0,
+    gitlabApi: 0,
   }[resource];
 }
 
@@ -459,6 +478,7 @@ export function selectPooled({
   now,
   maxAgeMs,
   lastStartAt = 0,
+  place = leastLoaded,
 }) {
   const selected = [];
   const queued = {};
@@ -498,7 +518,7 @@ export function selectPooled({
       hold(state.solo, jobs.length - index);
       break;
     }
-    const best = leastLoaded(job.options, running);
+    const best = place(job.options, running);
     if (!best) {
       continue;
     }

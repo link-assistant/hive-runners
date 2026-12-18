@@ -138,6 +138,7 @@ function githubProvider(client, pool) {
 
 function gitlabProvider(client, pool) {
   return {
+    apiUsage: () => client.rateLimit(),
     async queued() {
       await client.privateScope(pool.scope, 'project');
       return (await client.pendingJobs(pool.scope))

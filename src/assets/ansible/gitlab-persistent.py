@@ -83,14 +83,14 @@ def converge(spec, token):
     if service.exists() and (changed or spec['count'] == 0):
         drain(unit, spec)
     if spec['count'] == 0:
+        removed = service.exists() or config.exists() or ca.exists()
         if service.exists():
             systemctl('disable', unit)
             service.unlink()
             systemctl('daemon-reload')
-            config.unlink(missing_ok=True)
-            ca.unlink(missing_ok=True)
-            return True
-        return False
+        config.unlink(missing_ok=True)
+        ca.unlink(missing_ok=True)
+        return removed
     if changed:
         config.write_text(desired)
         os.chmod(config, 0o600)

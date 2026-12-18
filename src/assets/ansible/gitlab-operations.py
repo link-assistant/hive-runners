@@ -58,7 +58,8 @@ def binding_active(labels, records):
         except (OSError, ValueError):
             return True
     try:
-        result = subprocess.run(['pgrep', '-x', 'gitlab-runner'], capture_output=True, timeout=5)
+        # Linux truncates versioned manager binary names to 15 characters.
+        result = subprocess.run(['pgrep', '-x', 'gitlab-runner.*'], capture_output=True, timeout=5)
         # A stopped manager cannot start helpers, uploads or services later.
         # Unknown process state is deliberately treated as active ownership.
         return result.returncode != 1

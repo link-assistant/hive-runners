@@ -68,6 +68,31 @@ export function gitlabClient(origin, token, fetcher, signal) {
   };
   return {
     privateScope,
+    async rateLimit() {
+      let headers;
+      await api('/user', {
+        onHeaders: (value) => {
+          headers = value;
+        },
+      });
+      const limit = headers.get('RateLimit-Limit');
+      const remaining = headers.get('RateLimit-Remaining');
+      requireValue(
+        /^[0-9]+$/.test(limit) && /^[0-9]+$/.test(remaining),
+        'Missing GitLab API rate limit headers'
+      );
+      const total = integer(
+        Number(limit),
+        1,
+        Number.MAX_SAFE_INTEGER,
+        'GitLab API limit'
+      );
+      return {
+        total,
+        used:
+          total - integer(Number(remaining), 0, total, 'GitLab API remaining'),
+      };
+    },
     pipeline: (scope, pipelineId) =>
       api(`/projects/${path(scope)}/pipelines/${id(pipelineId)}`),
     listPipelines: (scope, ref) =>
@@ -367,6 +392,7 @@ export function gitlabPools(pool, { machine, nodes = [] } = {}) {
         ...pool,
         classes: undefined,
         label: entry.scaleSet,
+        priority: entry.priority,
         labels: entry.labels,
         hostLabel: entry.hostLabel,
         job: entry.job,
@@ -402,7 +428,7 @@ export function gitlabPools(pool, { machine, nodes = [] } = {}) {
       ? nodes
       : machine
         ? [machine]
-        : Object.keys(entry.gitlabRunners ?? {});
+        : (pool.gitlabNodes ?? Object.keys(entry.gitlabRunners ?? {}));
     requireValue(
       hosts.length > 0,
       'GitLab hostLabel needs gitlabRunners identities'
@@ -417,10 +443,9 @@ export function gitlabPools(pool, { machine, nodes = [] } = {}) {
         node: pool.profile === 'k3s' ? host : undefined,
         releaseName: releaseName(entry.label, host),
         labels: [...entry.labels, host],
-        capacity: pool.classes
-          ? Math.floor(entry.capacity / hosts.length) +
-            Number(index < entry.capacity % hosts.length)
-          : Math.ceil(entry.capacity / hosts.length),
+        capacity:
+          Math.floor(entry.capacity / hosts.length) +
+          Number(index < entry.capacity % hosts.length),
       };
     });
   });

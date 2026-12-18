@@ -27,7 +27,7 @@ export function httpClient(
       ? value
       : encode(value);
   }
-  return async (path, { method = 'GET', body, extraHeaders = {} } = {}) => {
+  function apiUrl(path) {
     if (!path.startsWith('/') || path.startsWith('//')) {
       throw new Error('Expected an API path');
     }
@@ -35,7 +35,13 @@ export function httpClient(
     if (url.origin !== origin) {
       throw new Error('API path crossed the configured origin');
     }
-    const response = await fetcher(url, {
+    return url;
+  }
+  return async (
+    path,
+    { method = 'GET', body, extraHeaders = {}, onHeaders } = {}
+  ) => {
+    const response = await fetcher(apiUrl(path), {
       method,
       headers: {
         accept,
@@ -51,6 +57,7 @@ export function httpClient(
       await response.body?.cancel();
       throw new HttpError(response.status, service);
     }
+    onHeaders?.(response.headers);
     if (response.status === 204) {
       return null;
     }

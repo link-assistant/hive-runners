@@ -305,6 +305,7 @@ export declare function gitlabClient(
   token: string,
   fetcher?: typeof fetch
 ): {
+  rateLimit(): Promise<{ used: number; total: number }>;
   privateScope(
     scope: string,
     type: GitLabScope

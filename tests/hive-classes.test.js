@@ -218,6 +218,17 @@ describe('runner class scheduling and labels', () => {
         ['ci-node-2', ['ci-node-2', 'ci', 'node-2'], 'node-2'],
       ]
     );
+    const uneven = scaleSets(
+      { ...k3s, capacity: 3, warmRunners: 1 },
+      { nodes: ['node-1', 'node-2'] }
+    );
+    assert.deepEqual(
+      uneven.map(({ min, max }) => [min, max]),
+      [
+        [1, 2],
+        [0, 1],
+      ]
+    );
     const values = arcValues(k3s, undefined, false, sets[1]);
     assert.deepEqual(values.template.spec.nodeSelector, {
       'kubernetes.io/hostname': 'node-2',
@@ -368,7 +379,7 @@ describe('host Docker mode', () => {
     );
   });
 
-  it('refuses hostDocker for paid pools, GitLab and Minikube', () => {
+  it('refuses hostDocker for paid pools and Minikube', () => {
     assert.throws(
       () => validateConfig(fleet({ containerMode: 'hostDocker' }, null)),
       /hostDocker needs a k3s cluster/

@@ -195,6 +195,7 @@ export function scaleSets(pool, { machine, nodes = [] } = {}) {
   const sets = pool.classes
     ? runnerClasses(pool).map((runnerClass) => ({
         name: runnerClass.scaleSet,
+        priority: runnerClass.priority,
         release: `hive-pool-${runnerClass.name}`,
         labels: runnerClass.labels,
         hostLabel: runnerClass.hostLabel,
@@ -233,12 +234,8 @@ export function scaleSets(pool, { machine, nodes = [] } = {}) {
       release: `${set.release}-${node}`,
       labels: [`${set.name}-${node}`, ...set.labels, node],
       node,
-      min: pool.classes
-        ? share(set.min, index)
-        : Math.ceil(set.min / nodes.length),
-      max: pool.classes
-        ? share(set.max, index)
-        : Math.ceil(set.max / nodes.length),
+      min: share(set.min, index),
+      max: share(set.max, index),
     }));
   });
 }

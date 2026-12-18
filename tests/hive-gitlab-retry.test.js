@@ -98,6 +98,26 @@ describe('GitLab infrastructure retries', () => {
     );
     assert.equal(f.writes.length, 0);
   });
+  it('rechecks failure reason, presence, other failures and the retry cap immediately before a POST', async () => {
+    for (const fresh of [
+      [],
+      [job(3, 'script_failure')],
+      [job(3), job(2), job(1)],
+      [job(3), { ...job(4, 'script_failure'), name: 'lint' }],
+    ]) {
+      const f = fixture([job(3)]);
+      let reads = 0;
+      const fetcher = async (url, request) =>
+        url.pathname.endsWith('/jobs') && ++reads > 1
+          ? Response.json(fresh)
+          : f.fetcher(url, request);
+      assert.deepEqual(
+        await retryGitlabJobs(options, { env, fetcher, log: () => {} }),
+        []
+      );
+      assert.equal(f.writes.length, 0);
+    }
+  });
   it('accepts multiple tags through the public CLI', async () => {
     const requests = [];
     await runHiveCli(
@@ -176,8 +196,8 @@ describe('GitLab placement', () => {
           scope: 'team/project',
           hostLabel: true,
           gitlabRunners: {
-            one: { gitlabRunnerId: 1, credentialsEnv: 'ONE' },
             two: { gitlabRunnerId: 2, credentialsEnv: 'TWO' },
+            one: { gitlabRunnerId: 1, credentialsEnv: 'ONE' },
           },
         },
       },
@@ -191,6 +211,10 @@ describe('GitLab placement', () => {
         [1, ['ci', 'one']],
         [2, ['ci', 'two']],
       ]
+    );
+    assert.deepEqual(
+      gitlabPools({ ...ci, capacity: 3 }).map((entry) => entry.capacity),
+      [2, 1]
     );
     const releases = gitlabReleases(ci, false, { nodes: ['one', 'two'] });
     assert.deepEqual(

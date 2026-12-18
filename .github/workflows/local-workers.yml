@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/local-workers.yml'
       - 'src/arc.js'
+      - 'src/gitlab.js'
+      - 'src/assets/ansible/gitlab-*'
       - 'src/classes.js'
       - 'src/assets/ansible/host-*'
       - 'src/local/**'
@@ -17,6 +19,8 @@ on:
     paths:
       - '.github/workflows/local-workers.yml'
       - 'src/arc.js'
+      - 'src/gitlab.js'
+      - 'src/assets/ansible/gitlab-*'
       - 'src/classes.js'
       - 'src/assets/ansible/host-*'
       - 'src/local/**'
@@ -141,6 +145,8 @@ jobs:
       - name: Verify idle-only updates, scale-down and live-owner cleanup
         shell: bash
         run: python3 -B experiments/local-workers/host-operations-test.py
+      - name: Verify native GitLab drain, lifecycle and resource ownership
+        run: python3 -B experiments/local-workers/gitlab-operations-test.py
       - name: Connect a job to PostgreSQL and change its host budget without restarting it
         shell: bash
         run: bash scripts/run-with-budget-warning.sh 180 "Bounded host Docker and systemd probe" bash experiments/local-workers/host-docker-budget.sh

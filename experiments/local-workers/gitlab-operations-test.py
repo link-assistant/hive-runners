@@ -1,6 +1,7 @@
 """Exercise native GitLab lifecycle and label adapters without Docker or systemd."""
 import importlib.util
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -44,6 +45,9 @@ class GitLabOperationsTest(unittest.TestCase):
             with patch.object(native.subprocess, 'run') as command:
                 command.return_value.returncode = 0
                 self.assertTrue(native.binding_active(labels, root))
+                pattern = command.call_args.args[0][-1]
+                for process in ['gitlab-runner', 'gitlab-runner-18.6.1-amd64'[:15]]:
+                    self.assertTrue(re.fullmatch(pattern, process))
                 command.return_value.returncode = 1
                 self.assertFalse(native.binding_active(labels, root))
                 self.assertTrue(native.binding_active(network, root))
@@ -75,6 +79,12 @@ class GitLabOperationsTest(unittest.TestCase):
                 self.assertFalse(runner.converge(spec, 'fixture'))
                 self.assertFalse(any(call.args[0] == 'stop' for call in command.call_args_list))
                 config = data / 'ci-one/config.toml'
+                command.return_value = 'deactivating'
+                with self.assertRaisesRegex(RuntimeError, 'still draining'):
+                    runner.converge({**spec, 'count': 0}, 'replacement')
+                self.assertIn('fixture', config.read_text())
+                self.assertTrue(list(units.iterdir()))
+                command.return_value = 'inactive'
                 self.assertEqual(config.stat().st_mode & 0o777, 0o600)
                 self.assertTrue(runner.converge({**spec, 'count': 1}, 'fixture'))
                 self.assertIn('concurrent = 1', config.read_text())
@@ -83,6 +93,9 @@ class GitLabOperationsTest(unittest.TestCase):
                 self.assertFalse(config.exists())
                 self.assertFalse(list(units.iterdir()))
                 self.assertFalse(runner.converge({**spec, 'count': 0}, 'fixture'))
+                config.write_text('stale credentials')
+                self.assertTrue(runner.converge({**spec, 'count': 0}, 'fixture'))
+                self.assertFalse(config.exists())
 
 
 if __name__ == '__main__':

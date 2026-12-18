@@ -51,6 +51,17 @@ async function retrySelected(client, scope, job, results, log) {
   }
 }
 
+function currentJobs(jobs) {
+  return [
+    ...Map.groupBy(jobs, (job) =>
+      JSON.stringify([job.name, job.stage])
+    ).values(),
+  ].map((history) => ({
+    job: history.toSorted((a, b) => b.id - a.id)[0],
+    attempts: history.length,
+  }));
+}
+
 // Read include_retried history before every write; never retry ordinary test failures.
 export async function retryGitlabJobs(
   { scope, pipeline, origin = 'https://gitlab.com', directory },
@@ -76,30 +87,33 @@ export async function retryGitlabJobs(
   const records = await evidence(directory);
   const eligible = (job) =>
     eligibleJob(records, { scope, origin }, selected.id, job);
-  const groups = Map.groupBy(jobs, (job) =>
-    JSON.stringify([job.name, job.stage])
-  );
-  const current = [...groups.values()].map(
-    (history) => history.toSorted((a, b) => b.id - a.id)[0]
-  );
-  if (current.some((job) => job.status === 'failed' && !eligible(job))) {
+  const current = currentJobs(jobs);
+  const ordinary = ({ job }) => job.status === 'failed' && !eligible(job);
+  if (current.some(ordinary)) {
     log(`Skipped pipeline ${pipeline}: it includes an ordinary job failure.`);
     return [];
   }
   const results = [];
-  for (const job of current) {
-    const history = groups.get(JSON.stringify([job.name, job.stage]));
-    if (job.status !== 'failed' || !eligible(job) || history.length >= 3) {
+  for (const { job, attempts } of current) {
+    if (job.status !== 'failed' || !eligible(job) || attempts >= 3) {
       continue;
     }
     // Resolve stale snapshots and concurrent manual retries immediately before mutation.
-    const fresh = await client.pipelineJobs(scope, selected.id);
+    const fresh = currentJobs(await client.pipelineJobs(scope, selected.id));
+    if (fresh.some(ordinary)) {
+      log(
+        `Stopped retries for pipeline ${pipeline}: a job failure is no longer eligible.`
+      );
+      break;
+    }
     if (
-      fresh.some(
-        (entry) =>
+      !fresh.some(
+        ({ job: entry, attempts: count }) =>
+          entry.id === job.id &&
           entry.name === job.name &&
           entry.stage === job.stage &&
-          entry.id > job.id
+          entry.status === 'failed' &&
+          count < 3
       )
     ) {
       continue;

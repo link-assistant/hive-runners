@@ -239,9 +239,10 @@ function gated(expected, header) {
   }
 }
 
-function prometheus(workloads, scale, config, healthy) {
+function prometheus(usage, scale, config, healthy) {
   const lines = [`hive_reconciler_healthy ${Number(healthy)}`];
-  for (const [name, { queued, running }] of Object.entries(workloads)) {
+  const metrics = usage.metrics();
+  for (const [name, { queued, running }] of Object.entries(usage.workloads())) {
     const machines = scale.poolMachines(name);
     for (const machine of machines) {
       const { availableMemoryMiB, availableDiskMiB, load1, runners } =
@@ -261,6 +262,7 @@ function prometheus(workloads, scale, config, healthy) {
       }
     }
     const values = {
+      ...metrics[name],
       queued_jobs: queued,
       running_jobs: running,
       managed_machines: machines.length,
@@ -393,7 +395,7 @@ export function controlPlane(
           .writeHead(200, {
             'content-type': 'text/plain; version=0.0.4; charset=utf-8',
           })
-          .end(prometheus(usage.workloads(), scale, config, healthy));
+          .end(prometheus(usage, scale, config, healthy));
       }
       if (await publicPage(path, response)) {
         return;

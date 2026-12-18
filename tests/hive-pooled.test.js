@@ -83,6 +83,9 @@ describe('pooled admission configuration', () => {
     assert.equal(admission.minStartIntervalMs, 60000);
     assert.equal(jobWeight(admission, ['self-hosted', 'HEAVY']), 2);
     assert.equal(jobWeight(admission, ['ci']), 1);
+    assert.equal(jobWeight(admission, ['constructor']), 1);
+    assert.equal(jobWeight(admission, ['HEAVY'], 'gitlab'), 1);
+    assert.equal(jobWeight(admission, ['heavy'], 'gitlab'), 2);
   });
 
   it('keeps fixedShare as the default mode', () => {
@@ -270,6 +273,24 @@ describe('pooled admission thresholds', () => {
 });
 
 describe('pooled admission probes', () => {
+  it('holds GitLab starts at the configured API threshold and fails closed on missing quota', async () => {
+    const admission = admissionConfig(
+      { mode: 'pooled', gitlabApi: ['75%', 'enqueue'] },
+      {}
+    );
+    const { readings } = await pooledReadings(admission, {
+      gitlabUsage: async () => ({ used: 75, total: 100 }),
+      now: () => 1000000,
+      read: async () => '',
+      statfs: async () => ({}),
+    });
+    assert.deepEqual(
+      plan(admission, 0, { readings: { gitlabApi: readings.gitlabApi } })
+        .queued,
+      { gitlabApi: 2 }
+    );
+    assert.deepEqual(plan(admission, 0).queued, { gitlabApi: 2 });
+  });
   it('uses custom resource reservations and rejects stale probe timestamps', async () => {
     const config = admissionConfig(
       {
@@ -457,6 +478,18 @@ describe('pooled admission in the local controller', () => {
           }),
       };
       const state = join(directory, 'state');
+      for (const invalid of [
+        undefined,
+        { ...sample('workstation'), observedAt: clock - 10001 },
+        { ...sample('workstation'), identity: 'wrong-host' },
+      ]) {
+        const refused = await startLocal(config, state, {
+          ...opts,
+          monitor: async () => invalid,
+        });
+        assert.equal(refused.active, 0);
+        assert.equal(workers.size, 0);
+      }
       const first = await startLocal(config, state, opts);
       assert.equal(first.active, 1);
       assert.deepEqual(first.queued, { minStartInterval: 1 });

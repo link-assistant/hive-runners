@@ -830,6 +830,14 @@ function validateGitlabIdentities(settings) {
         : [entry.gitlabRunnerId]
     );
     for (const entry of identities) {
+      if (settings.gitlabNodes && entry.gitlabRunners) {
+        for (const host of Object.keys(entry.gitlabRunners)) {
+          requireValue(
+            settings.gitlabNodes.includes(host),
+            `Unknown GitLab runner host ${host}`
+          );
+        }
+      }
       requireValue(
         !entry.gitlabRunners || entry.hostLabel,
         'gitlabRunners bindings require hostLabel true'

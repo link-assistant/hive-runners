@@ -4,6 +4,7 @@ import { describe, it } from 'test-anywhere';
 import { execFileSync } from 'node:child_process';
 import { validateConfig } from '../src/config.js';
 import {
+  gitlabClient,
   gitlabPools,
   gitlabReleases,
   gitlabRunnerAuth,
@@ -48,6 +49,24 @@ const fetcher = async (url, options) => {
   return Response.json({ id: 7, visibility: 'private' });
 };
 
+it('reads authenticated GitLab quota without interpreting missing headers as zero usage', async () => {
+  const usage = (headers) =>
+    gitlabClient('https://gitlab.example', 'fixture', async (url, request) => {
+      assert.equal(url.pathname, '/api/v4/user');
+      assert.equal(request.headers['private-token'], 'fixture');
+      return Response.json({}, { headers });
+    }).rateLimit();
+  const limit = { 'RateLimit-Limit': '100' };
+  assert.deepEqual(await usage({ ...limit, 'RateLimit-Remaining': '25' }), {
+    used: 75,
+    total: 100,
+  });
+  await assert.rejects(usage(limit), /rate limit headers/);
+  await assert.rejects(
+    usage({ ...limit, 'RateLimit-Remaining': '101' }),
+    /remaining/
+  );
+});
 describe('GitLab feature parity', () => {
   it('runs fleet process scripts in bounded unprivileged native job pods', () => {
     const pool = validateConfig(
