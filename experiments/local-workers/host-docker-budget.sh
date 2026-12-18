@@ -38,6 +38,18 @@ budget() {
         python3 src/assets/ansible/host-budget.py
 }
 
+assert_activity() {
+    node --input-type=module - "$slice" "$1" <<'JS'
+import { strict as assert } from 'node:assert';
+import { readFile as read } from 'node:fs/promises';
+import { cgroupMemory } from './src/local/cgroup.js';
+const [, , slice, expected] = process.argv;
+const reading = await cgroupMemory({ slice, jobSlice: slice }, { read });
+assert.equal(reading.activeJobs, Number(expected));
+console.log(`Job slice populated=${reading.activeJobs} memory=${reading.used}/${reading.total}`);
+JS
+}
+
 if [[ $mode == --systemd ]]; then
     test "$(docker info --format '{{.CgroupDriver}} {{.CgroupVersion}}')" = 'systemd 2'
     test "$(budget 256M)" = changed
@@ -47,8 +59,10 @@ if [[ $mode == --systemd ]]; then
     test "$(cat "$group/memory.swap.max")" = 0
     test "$(cat "$group/cpu.weight")" = 20
     grep -Fx 'default 20' "$group/io.weight"
+    assert_activity 0
     sudo systemd-run --quiet --unit="$launcher" --slice="$slice" /usr/bin/sleep 120
     invocation=$(systemctl show --value --property InvocationID "$launcher")
+    assert_activity 1
     export HIVE_CGROUP_PARENT="$slice"
 fi
 
@@ -90,3 +104,10 @@ if [[ $mode == --systemd ]]; then
 fi
 test "$(docker exec -e PGPASSWORD=fixture "$name-job" psql -h postgres -U postgres -Atc 'SELECT 42')" = 42
 printf 'Job container queried the managed PostgreSQL service successfully.\n'
+if [[ $mode == --systemd ]]; then
+    sudo systemctl stop "$launcher"
+    unset invocation
+    assert_activity 1
+    docker rm --force "$name-db" "$name-job" >/dev/null
+    assert_activity 0
+fi

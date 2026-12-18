@@ -4,7 +4,8 @@ import { isAbsolute } from 'node:path';
 import { integer, match, object, requireValue } from '../config.js';
 import { labelList } from '../labels.js';
 import { parseNotation, fromCompact } from '../notation.js';
-import { sliceName, slicePath } from '../slices.js';
+import { sliceName } from '../slices.js';
+import { cgroupMemory } from './cgroup.js';
 
 /** Strategies and defaults follow hive-mind's queue configuration. */
 export const strategies = Object.freeze([
@@ -178,10 +179,19 @@ function configuredRuleSource(rule, resource, env, prefix, budgetSlice) {
       ? JSON.parse(configuredSource)
       : configuredSource) ??
     (budgetSlice && resource === 'ram' ? ['cgroup', budgetSlice] : undefined);
-  return sourceOf(resource, {
+  const result = sourceOf(resource, {
     source,
     path: rule.path ?? env[`${prefix}_PATH`],
   });
+  const jobSlice = rule.jobSlice ?? env[`${prefix}_JOB_SLICE`];
+  if (jobSlice !== undefined) {
+    requireValue(
+      result.kind === 'cgroup',
+      'jobSlice requires cgroup RAM admission'
+    );
+    result.jobSlice = match(jobSlice, sliceName, 'job slice');
+  }
+  return result;
 }
 
 function weightsOf(value) {
@@ -295,19 +305,6 @@ async function meminfo(read) {
   return { used: total - field('MemAvailable'), total };
 }
 
-async function cgroupMemory(read, slice) {
-  const base = `/sys/fs/cgroup/${slicePath(slice)}`;
-  const value = async (name) => (await read(`${base}/${name}`, 'utf8')).trim();
-  const used = Number(await value('memory.current'));
-  const high = await value('memory.high');
-  const limit = high === 'max' ? await value('memory.max') : high;
-  requireValue(
-    Number.isSafeInteger(used) && /^[0-9]+$/.test(limit),
-    `Set MemoryHigh or MemoryMax on ${slice} for pooled admission`
-  );
-  return { used, total: Number(limit) };
-}
-
 async function commandReading(run, argv) {
   const value = JSON.parse(await run(argv[0], argv.slice(1)));
   const { used, total, observedAt, activeJobs } = value;
@@ -316,10 +313,14 @@ async function commandReading(run, argv) {
 
 const readers = {
   meminfo: (source, { read }) => meminfo(read),
-  cgroup: (source, { read }) => cgroupMemory(read, source.slice),
+  cgroup: cgroupMemory,
   async load(source, { read, cpus }) {
-    const fields = (await read('/proc/loadavg', 'utf8')).split(' ');
+    const fields = (await read('/proc/loadavg', 'utf8')).trim().split(/\s+/);
     const index = { load1: 0, load5: 1, load15: 2 }[source.kind];
+    requireValue(
+      /^[0-9]+(?:\.[0-9]+)?$/.test(fields[index]),
+      'Invalid cpu reading'
+    );
     return { used: Number(fields[index]), total: cpus };
   },
   async statfs(source, { statfs }) {
@@ -343,17 +344,15 @@ const readers = {
   },
 };
 
-function validateReading(resource, reading) {
-  requireValue(
-    Number.isFinite(reading.used) &&
-      Number.isFinite(reading.total) &&
-      reading.used >= 0 &&
-      reading.total > 0 &&
-      (reading.observedAt === undefined ||
-        Number.isFinite(reading.observedAt)) &&
-      (reading.activeJobs === undefined ||
-        (Number.isSafeInteger(reading.activeJobs) && reading.activeJobs >= 0)),
-    `Invalid ${resource} reading`
+function validReading(reading) {
+  return (
+    Number.isFinite(reading?.used) &&
+    Number.isFinite(reading.total) &&
+    reading.used >= 0 &&
+    reading.total > 0 &&
+    Number.isFinite(reading.observedAt) &&
+    (reading.activeJobs === undefined ||
+      (Number.isSafeInteger(reading.activeJobs) && reading.activeJobs >= 0))
   );
 }
 
@@ -372,14 +371,16 @@ export async function pooledReadings(admission, dependencies = {}) {
   const errors = {};
   for (const { resource, source } of admission.rules) {
     try {
+      const startedAt = now();
       const reading = await readers[
         source.kind.startsWith('load') ? 'load' : source.kind
       ](source, { read, statfs, run, cpus, githubUsage, gitlabUsage });
-      validateReading(resource, reading);
-      readings[resource] = {
-        ...reading,
-        observedAt: reading.observedAt ?? now(),
-      };
+      const sample = { ...reading };
+      if (reading.observedAt === undefined) {
+        sample.observedAt = startedAt;
+      }
+      requireValue(validReading(sample), `Invalid ${resource} reading`);
+      readings[resource] = sample;
     } catch (error) {
       errors[resource] = error.message;
     }
@@ -427,7 +428,8 @@ function verdict(admission, readings, errors, leases, now, maxAgeMs) {
   for (const rule of admission.rules) {
     const reading = readings[rule.resource];
     if (
-      !reading ||
+      !validReading(reading) ||
+      (rule.source?.jobSlice && reading.activeJobs === undefined) ||
       errors[rule.resource] ||
       now - reading.observedAt > maxAgeMs ||
       reading.observedAt > now
@@ -435,7 +437,8 @@ function verdict(admission, readings, errors, leases, now, maxAgeMs) {
       // Missing or stale telemetry fails closed whatever the strategy.
       blocked.push(rule.resource);
       reasons[rule.resource] =
-        errors[rule.resource] ?? 'Missing or stale pooled admission reading';
+        errors[rule.resource] ??
+        'Missing, invalid or stale pooled admission reading';
       continue;
     }
     const used = reading.used + reserved(admission, rule, reading, leases);

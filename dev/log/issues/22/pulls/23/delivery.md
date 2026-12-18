@@ -40,7 +40,7 @@ Release Preflight requires independent prerequisites before publication. Only th
 | 11.classes | checked | Fixed versus equal split, per-node reserve and overhead, automatic maxima, reject infeasible classes or minimums, capacity CLI and requests and limits. | tests/hive-classes.test.js |
 | 11.priority | checked | Exercise heavy before light without evicting running jobs, with spread and packing policies. | experiments/local-workers/k3s-runner-classes.mjs |
 | 12.queue | checked | Test all three strategies around 61.8 percent, settling and weighted reservations, start interval, stale samples, cgroup memory, pluggable quotas, config precedence, fixedShare and queue metrics. | tests/hive-pooled.test.js |
-| 12.host | external | Verify host-wide exclusivity with persistent and ephemeral work using measured active jobs. Direct ARC and persistent listeners bypass local JIT admission. | docs/hive-runners-local.md |
+| 12.host | external | Verify host-wide exclusivity with registered persistent and ephemeral jobs. The optional job slice probe observes external occupancy at admission. Direct ARC and persistent listeners bypass local JIT admission. | docs/hive-runners-local.md |
 | 13.labels | checked | Match label subsets with or without self-hosted, reject ambiguous overlaps, enforce priority and optional host routing. | tests/hive-labels.test.js |
 | 14.service | checked | Version pin, stable prefix, idle-only update, bounded polling, decrease and registration cleanup. | tests/hive-host-operations.test.js |
 | 14.playbook | external | Repeat the playbook on a registered host, change versions during work and verify idle removal of the remote GitHub registration. | docs/hive-runners.md |

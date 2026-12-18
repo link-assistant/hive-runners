@@ -34,4 +34,12 @@ Red tests on the pre-fix implementation included routing, changed retry eligibil
 Node runner contracts passed (111). Bun and frozen Deno runner plus delivery tests passed (115 each).
 Node delivery, release-preflight, workflow-reliability and pipeline-status passed (93).
 Python native GitLab fixture passed (2). All three npm audit summaries report zero vulnerabilities.
-Strict delivery check returns 1 for 15 outstanding external requirements. See delivery.md.
+At d454a64 the strict delivery check returned 1 for 15 outstanding external requirements.
+
+Linux containment follow-up
+Revision 60b3bd2 verified an unprivileged nested esbuild daemon on amd64 and arm64 Docker, Swarm, distributed Swarm, kind, Minikube and k3s. The same process rebuilt TypeScript, shared cgroup and mount namespace membership with the worker and could not write to a full workspace.
+Hosted run: https://github.com/link-assistant/hive-runners/actions/runs/50195410812
+Strict delivery still fails for 14 outstanding requirements. See delivery.md.
+
+Pooled admission follow-up
+On 60b3bd2 a blank memory.current became zero and an undated sample allowed admission. The scheduler did not read external job occupancy from a cgroup. The dated sample and external job slice tests in tests/hive-pooled.test.js reproduced these gaps. The host Docker smoke checks cgroup occupancy through idle, service, job and cleanup states. Independent provider dispatch remains outside the local queue.
