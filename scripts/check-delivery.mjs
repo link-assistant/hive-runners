@@ -7,7 +7,7 @@ const read = (file) => readFileSync(file, 'utf8');
 // Independent of Markdown order and status. Losing a row must fail closed.
 const required = `
 1.fleet 1.capacity 1.scopes 1.market 1.operations 1.research
-2.data 2.review 3.audit 4.ci 4.release 5.budgets 5.pressure 5.tree
+2.data 2.review 3.audit 4.ci 4.release 5.budgets 5.pressure 5.tree 5.nested
 6.lifecycle 6.nodes 7.scope 8.recovery 9.bootstrap 10.dependencies
 11.classes 11.priority 12.queue 13.labels 14.service 15.slice 16.trust
 17.cluster 18.cleanup 18.retry 20.scope 21.integration
@@ -19,7 +19,7 @@ const required = `
 // Only these items require hosts, permissions or publication outside PR CI.
 const external = new Set(
   `
-2.private 3.pages 3.graph 5.nested 6.native 6.matrix 9.publisher 12.host
+2.private 3.pages 3.graph 6.native 6.matrix 9.publisher 12.host
 14.playbook 16.job 17.rebuild 19.publish 19.private 22.live 23.comparison
 `
     .trim()
