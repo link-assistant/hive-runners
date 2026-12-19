@@ -24,7 +24,7 @@ export function matchesInfrastructureOom(records, scope, run, job) {
   );
 }
 
-async function evidence(directory) {
+export async function evidence(directory) {
   if (!directory) {
     return [];
   }

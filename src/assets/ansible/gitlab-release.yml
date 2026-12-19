@@ -1,0 +1,56 @@
+---
+- name: Install the GitLab runner authentication secret
+  no_log: true
+  ansible.builtin.command:
+    argv:
+      [
+        /usr/local/bin/hive-kubectl,
+        '{{ hive_profile }}',
+        apply,
+        --server-side,
+        -f,
+        '-',
+      ]
+    stdin: >-
+      {{ {'apiVersion': 'v1', 'kind': 'Secret',
+        'metadata': {'name': release.values.runners.secret, 'namespace': 'hive-runners'},
+        'type': 'Opaque',
+        'data': {'runner-token': (hive_release_auth['runner-token'] | b64encode),
+          'runner-registration-token': ''}} | to_json }}
+- name: Set the custom CA used by the runner and GitLab helper
+  when: release.values.certsSecretName is defined
+  no_log: true
+  ansible.builtin.command:
+    argv:
+      [
+        /usr/local/bin/hive-kubectl,
+        '{{ hive_profile }}',
+        apply,
+        --server-side,
+        -f,
+        '-',
+      ]
+    stdin: >-
+      {{ {'apiVersion': 'v1', 'kind': 'Secret',
+        'metadata': {'name': 'hive-gitlab-ca', 'namespace': 'hive-runners'},
+        'type': 'Opaque',
+        'data': {cert.key: (cert.value | b64encode)}} | to_json }}
+  vars:
+    cert: "{{ (hive_release_auth | dict2items | rejectattr('key', 'equalto', 'runner-token') | list)[0] }}"
+- name: Install the official GitLab Runner Helm chart
+  ansible.builtin.command:
+    argv:
+      - /usr/local/bin/helm
+      - upgrade
+      - --install
+      - '{{ release.name }}'
+      - gitlab-runner
+      - --repo
+      - https://charts.gitlab.io
+      - --version
+      - '{{ hive_gitlab_version }}'
+      - --namespace=hive-runners
+      - --values=-
+      - --wait
+      - --timeout=86400s
+    stdin: '{{ release.values | to_json }}'

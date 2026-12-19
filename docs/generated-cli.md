@@ -85,10 +85,10 @@ hive-runners github-labels --scope ORG[/REPO] --id RUNNER_ID --labels LABEL[,LAB
 
 ## retry-jobs
 
-Retry unacquired jobs and jobs with measured host OOM evidence in a private workflow.
+Retry GitHub infrastructure failures with evidence, or failed GitLab infrastructure jobs (at most two retries).
 
 ```text
-hive-runners retry-jobs --scope ORG/REPO --workflow WORKFLOW [--evidence-dir DIR]
+hive-runners retry-jobs --scope PATH --workflow WORKFLOW_OR_PIPELINE_ID [--platform github|gitlab] [--origin HTTPS_URL] [--evidence-dir DIR]
 ```
 
 ## gitlab-runners
@@ -104,7 +104,7 @@ hive-runners gitlab-runners --scope PATH [--kind project|group] [--origin HTTPS_
 Create a private, tag-only GitLab runner and print its one-time credential.
 
 ```text
-hive-runners gitlab-create --scope PATH --name TAG [--kind project|group] [--origin HTTPS_URL]
+hive-runners gitlab-create --scope PATH --name TAG [--labels TAG[,TAG]] [--kind project|group] [--origin HTTPS_URL]
 ```
 
 ## gitlab-tag
@@ -112,7 +112,7 @@ hive-runners gitlab-create --scope PATH --name TAG [--kind project|group] [--ori
 Replace a GitLab runner’s tags with the configured tag and disable untagged jobs.
 
 ```text
-hive-runners gitlab-tag --id RUNNER_ID --name TAG [--origin HTTPS_URL]
+hive-runners gitlab-tag --id RUNNER_ID (--name TAG | --labels TAG[,TAG]) [--origin HTTPS_URL]
 ```
 
 ## provider-list

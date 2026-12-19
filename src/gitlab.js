@@ -13,6 +13,7 @@ import {
 import { HttpError, httpClient } from './http.js';
 import { sameLabels } from './labels.js';
 import { k8sResources } from './resources.js';
+import { runnerClasses, mostAllocatedScheduler } from './classes.js';
 
 export function gitlabClient(origin, token, fetcher, signal) {
   const request = httpClient(httpsOrigin(origin, 'GitLab server'), {
@@ -51,16 +52,64 @@ export function gitlabClient(origin, token, fetcher, signal) {
     }
     throw new Error('GitLab pagination limit reached');
   }
-  const runnerPolicy = (labels) => ({
-    tag_list: [labels]
+  const runnerPolicy = (labels) => {
+    const tags = [labels]
       .flat()
       .map((label) =>
         match(label, /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/, 'runner tag')
-      ),
-    run_untagged: false,
-  });
+      );
+    requireValue(
+      tags.length > 0 &&
+        tags.length <= 50 &&
+        new Set(tags).size === tags.length,
+      'Use 1 to 50 distinct GitLab tags'
+    );
+    return { tag_list: tags, run_untagged: false };
+  };
   return {
     privateScope,
+    async rateLimit() {
+      let headers;
+      await api('/user', {
+        onHeaders: (value) => {
+          headers = value;
+        },
+      });
+      const limit = headers.get('RateLimit-Limit');
+      const remaining = headers.get('RateLimit-Remaining');
+      requireValue(
+        /^[0-9]+$/.test(limit) && /^[0-9]+$/.test(remaining),
+        'Missing GitLab API rate limit headers'
+      );
+      const total = integer(
+        Number(limit),
+        1,
+        Number.MAX_SAFE_INTEGER,
+        'GitLab API limit'
+      );
+      return {
+        total,
+        used:
+          total - integer(Number(remaining), 0, total, 'GitLab API remaining'),
+      };
+    },
+    pipeline: (scope, pipelineId) =>
+      api(`/projects/${path(scope)}/pipelines/${id(pipelineId)}`),
+    listPipelines: (scope, ref) =>
+      list(
+        `/projects/${path(scope)}/pipelines`,
+        `&ref=${encodeURIComponent(ref)}&order_by=id&sort=desc`
+      ),
+    pipelineJobs: (scope, pipelineId) =>
+      list(
+        `/projects/${path(scope)}/pipelines/${id(pipelineId)}/jobs`,
+        '&include_retried=true'
+      ),
+    retryJob: (scope, jobId) =>
+      api(`/projects/${path(scope)}/jobs/${id(jobId)}/retry`, {
+        method: 'POST',
+      }),
+
     listRunners: (scope, type = 'project') =>
       list(`${scopePath(scope, type)}/runners`),
     pendingJobs: (scope) =>
@@ -185,7 +234,9 @@ export async function gitlabRunnerAuth(pool, { env, fetcher }, target) {
       runner.runner_type === `${pool.gitlabScopeType}_type` &&
       runner.run_untagged === false &&
       runner.paused === false &&
-      sameLabels(runner.tag_list, pool.labels ?? [pool.label]),
+      sameLabels(runner.tag_list, pool.labels ?? [pool.label], {
+        caseSensitive: true,
+      }),
     'GitLab runner must be enabled, scoped to the pool, and accept only its configured tag'
   );
   await validateRunnerScope(client, pool, scope, runner);
@@ -202,29 +253,46 @@ kill -QUIT "$pid" || exit 0
 while kill -0 "$pid" 2>/dev/null; do sleep 1; done`;
 
 export function gitlabValues(pool, drained = false) {
+  // Fleet process scripts run directly in dedicated native Kubernetes job pods;
+  // persistent process runners use the host shell executor instead.
   const { job } = pool;
   const limits = k8sResources(job).limits;
+  if (pool.cpuLimit) {
+    limits.cpu = `${pool.cpuLimit}m`;
+  }
   const privileged = pool.containerMode === 'dind';
+  const hostDocker = pool.containerMode === 'hostDocker';
   const podPatch = [
     { op: 'add', path: '/automountServiceAccountToken', value: false },
     { op: 'add', path: '/enableServiceLinks', value: false },
   ];
-  const gpuPatch = {
-    containers: [
-      {
-        name: 'build',
-        resources: {
-          requests: { 'nvidia.com/gpu': String(job.gpus) },
-          limits: { 'nvidia.com/gpu': String(job.gpus) },
-        },
-      },
-    ],
-  };
   return {
     gitlabUrl: pool.gitlabUrl,
     ...(pool.gitlabCAEnv ? { certsSecretName: 'hive-gitlab-ca' } : {}),
-    replicas: drained ? 0 : 1,
-    concurrent: pool.capacity,
+    replicas: drained || pool.capacity === 0 ? 0 : 1,
+    deploymentLabels: { 'hive-runners.net/workload': 'manager' },
+    ...(hostDocker
+      ? {
+          ...(pool.node
+            ? { nodeSelector: { 'kubernetes.io/hostname': pool.node } }
+            : {}),
+          podSecurityContext: {
+            runAsUser: 100,
+            fsGroup: 65533,
+            supplementalGroups: [pool.dockerGid],
+          },
+          volumes: [
+            {
+              name: 'docker-socket',
+              hostPath: { path: '/var/run/docker.sock', type: 'Socket' },
+            },
+          ],
+          volumeMounts: [
+            { name: 'docker-socket', mountPath: '/var/run/docker.sock' },
+          ],
+        }
+      : {}),
+    concurrent: Math.max(1, pool.capacity),
     fullnameOverride: 'hive-gitlab',
     terminationGracePeriodSeconds: 86400,
     strategy: { type: 'Recreate' },
@@ -261,41 +329,212 @@ export function gitlabValues(pool, drained = false) {
     },
     runners: {
       secret: 'hive-gitlab-auth',
-      config: [
-        '[[runners]]',
-        `  limit = ${pool.capacity}`,
-        `  request_concurrency = ${Math.min(10, pool.capacity)}`,
-        '  [runners.feature_flags]',
-        '    FF_USE_ADVANCED_POD_SPEC_CONFIGURATION = true',
-        '  [runners.kubernetes]',
-        '    namespace = "hive-runners"',
-        `    image = ${JSON.stringify(pool.runnerImage)}`,
-        `    privileged = ${privileged}`,
-        `    allow_privilege_escalation = ${privileged}`,
-        ...Object.entries({
-          cpu: limits.cpu,
-          memory: limits.memory,
-          ephemeral_storage: limits['ephemeral-storage'],
-        }).flatMap(([key, value]) => [
-          `    ${key}_request = "${value}"`,
-          `    ${key}_limit = "${value}"`,
-        ]),
-        '    [runners.kubernetes.pod_labels]',
-        '      "hive-runners.net/workload" = "job"',
-        '    [[runners.kubernetes.pod_spec]]',
-        '      name = "tokenless"',
-        '      patch_type = "json"',
-        `      patch = '${JSON.stringify(podPatch)}'`,
-        ...(job.gpus
-          ? [
-              '    [[runners.kubernetes.pod_spec]]',
-              '      name = "gpu"',
-              '      patch_type = "strategic"',
-              `      patch = '${JSON.stringify(gpuPatch)}'`,
-            ]
-          : []),
-        '',
-      ].join('\n'),
+      config:
+        [
+          '[[runners]]',
+          `  executor = "${hostDocker ? 'docker' : 'kubernetes'}"`,
+          `  limit = ${pool.capacity}`,
+          `  request_concurrency = ${Math.max(1, Math.min(10, pool.capacity))}`,
+          '  [runners.feature_flags]',
+          '    FF_USE_ADVANCED_POD_SPEC_CONFIGURATION = true',
+          ...(hostDocker ? ['    FF_NETWORK_PER_BUILD = true'] : []),
+          '  [runners.kubernetes]',
+          '    namespace = "hive-runners"',
+          ...(pool.priorityClassName
+            ? [`    priority_class_name = "${pool.priorityClassName}"`]
+            : []),
+          ...(pool.packing === 'mostAllocated'
+            ? [`    scheduler_name = "${mostAllocatedScheduler}"`]
+            : []),
+          `    image = ${JSON.stringify(pool.runnerImage)}`,
+          `    privileged = ${privileged}`,
+          `    allow_privilege_escalation = ${privileged}`,
+          ...Object.entries({
+            cpu: limits.cpu,
+            memory: limits.memory,
+            ephemeral_storage: limits['ephemeral-storage'],
+          }).flatMap(([key, value]) => [
+            `    ${key}_request = "${key === 'cpu' ? `${job.cpuMillis}m` : value}"`,
+            `    ${key}_limit = "${value}"`,
+          ]),
+          ...(pool.node
+            ? [
+                '    [runners.kubernetes.node_selector]',
+                `      "kubernetes.io/hostname" = ${JSON.stringify(pool.node)}`,
+              ]
+            : []),
+          '    [runners.kubernetes.pod_labels]',
+          '      "hive-runners.net/workload" = "job"',
+          `      "hive-runners.net/scale-set" = ${JSON.stringify(pool.label)}`,
+          '    [[runners.kubernetes.pod_spec]]',
+          '      name = "tokenless"',
+          '      patch_type = "json"',
+          `      patch = '${JSON.stringify(podPatch)}'`,
+          ...spreadConfig(pool),
+          ...(job.gpus
+            ? [
+                '    [[runners.kubernetes.pod_spec]]',
+                '      name = "gpu"',
+                '      patch_type = "strategic"',
+                `      patch = '${JSON.stringify(gpuJobPatch(job))}'`,
+              ]
+            : []),
+          '',
+        ].join('\n') + (hostDocker ? dockerConfig(pool) : ''),
     },
   };
+}
+
+/** Each class has a separate GitLab identity, so tags select its resource limits. */
+export function gitlabPools(pool, { machine, nodes = [] } = {}) {
+  const entries = pool.classes
+    ? runnerClasses(pool).map((entry) => ({
+        ...pool,
+        classes: undefined,
+        label: entry.scaleSet,
+        priority: entry.priority,
+        labels: entry.labels,
+        hostLabel: entry.hostLabel,
+        job: entry.job,
+        capacity: entry.max,
+        gitlabRunnerId: entry.gitlabRunnerId,
+        credentialsEnv: entry.credentialsEnv,
+        gitlabRunners: entry.gitlabRunners,
+        priorityClassName: entry.priorityClassName,
+        cpuLimit: entry.cpuLimit,
+      }))
+    : [pool];
+  return entries.flatMap((entry) => {
+    if (
+      !entry.hostLabel &&
+      pool.containerMode === 'hostDocker' &&
+      pool.profile === 'k3s'
+    ) {
+      const hosts = nodes.length ? nodes : pool.gitlabNodes;
+      requireValue(hosts?.length > 0, 'GitLab host Docker needs cluster nodes');
+      return hosts.map((host, index) => ({
+        ...entry,
+        node: host,
+        releaseName: releaseName(entry.label, host),
+        capacity:
+          Math.floor(entry.capacity / hosts.length) +
+          Number(index < entry.capacity % hosts.length),
+      }));
+    }
+    if (!entry.hostLabel) {
+      return [entry];
+    }
+    const hosts = nodes.length
+      ? nodes
+      : machine
+        ? [machine]
+        : (pool.gitlabNodes ?? Object.keys(entry.gitlabRunners ?? {}));
+    requireValue(
+      hosts.length > 0,
+      'GitLab hostLabel needs gitlabRunners identities'
+    );
+    return hosts.map((host, index) => {
+      const binding = entry.gitlabRunners?.[host];
+      requireValue(binding, `Missing GitLab runner identity for host ${host}`);
+      return {
+        ...entry,
+        ...binding,
+        host,
+        node: pool.profile === 'k3s' ? host : undefined,
+        releaseName: releaseName(entry.label, host),
+        labels: [...entry.labels, host],
+        capacity:
+          Math.floor(entry.capacity / hosts.length) +
+          Number(index < entry.capacity % hosts.length),
+      };
+    });
+  });
+}
+
+export function gitlabReleases(pool, drained = false, options = {}) {
+  return gitlabPools(pool, options)
+    .map((entry) => ({
+      name:
+        entry.releaseName ??
+        (pool.classes ? `hive-${entry.label}` : 'hive-gitlab'),
+      values: gitlabValues(entry, drained),
+    }))
+    .map((entry) => ({
+      ...entry,
+      values: {
+        ...entry.values,
+        fullnameOverride: entry.name,
+        runners: { ...entry.values.runners, secret: `${entry.name}-auth` },
+      },
+    }));
+}
+
+function gpuJobPatch(job) {
+  return {
+    containers: [
+      {
+        name: 'build',
+        resources: {
+          requests: { 'nvidia.com/gpu': String(job.gpus) },
+          limits: { 'nvidia.com/gpu': String(job.gpus) },
+        },
+      },
+    ],
+  };
+}
+
+function releaseName(label, host) {
+  const name = `hive-${label}-${host}`;
+  return name.length <= 53
+    ? name
+    : `${name.slice(0, 40)}-${createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
+}
+
+function spreadConfig(pool) {
+  if (pool.profile !== 'k3s' || pool.packing === 'mostAllocated' || pool.node) {
+    return [];
+  }
+  const patch = {
+    topologySpreadConstraints: [
+      {
+        maxSkew: 1,
+        topologyKey: 'kubernetes.io/hostname',
+        whenUnsatisfiable: 'ScheduleAnyway',
+        labelSelector: {
+          matchLabels: { 'hive-runners.net/scale-set': pool.label },
+        },
+      },
+    ],
+  };
+  return [
+    '    [[runners.kubernetes.pod_spec]]',
+    '      name = "spread"',
+    '      patch_type = "strategic"',
+    `      patch = '${JSON.stringify(patch)}'`,
+  ];
+}
+
+function dockerConfig(pool) {
+  const { job } = pool;
+  return [
+    '  [runners.docker]',
+    `    image = ${JSON.stringify(pool.runnerImage)}`,
+    '    privileged = false',
+    '    disable_cache = true',
+    `    cpus = "${job.cpuMillis / 1000}"`,
+    `    memory = "${job.memoryMiB}m"`,
+    `    service_cpus = "0.1"`,
+    '    service_memory = "128m"',
+    '    volumes = []',
+    ...(pool.cgroupParent
+      ? [
+          `    cgroup_parent = ${JSON.stringify(pool.cgroupParent)}`,
+          `    service_cgroup_parent = ${JSON.stringify(pool.cgroupParent)}`,
+        ]
+      : []),
+    '    [runners.docker.container_labels]',
+    `      "hive-runners.net/gitlab-origin" = ${JSON.stringify(pool.gitlabUrl)}`,
+    `      "hive-runners.net/gitlab-runner" = "${pool.gitlabRunnerId}"`,
+    '',
+  ].join('\n');
 }

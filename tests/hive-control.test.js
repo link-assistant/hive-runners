@@ -141,13 +141,14 @@ describe('control plane and usage', () => {
       expect(offer.checkoutEnabled).toBe(false);
       expect(plane.usage.workloads().jobs).toEqual({ queued: 0, running: 0 });
       expect((await request('/metrics')).status).toBe(401);
-      expect(
-        (
-          await request('/metrics', {
-            headers: { authorization: 'Bearer metrics-fixture' },
-          })
-        ).status
-      ).toBe(200);
+      const response = await request('/metrics', {
+        headers: { authorization: 'Bearer metrics-fixture' },
+      });
+      expect(response.status).toBe(200);
+      const metrics = await response.text();
+      expect(metrics).toContain('hive_charged_cents_total{pool="jobs"} 20');
+      expect(metrics).toContain('hive_execution_seconds_total{pool="jobs"} 61');
+      expect(metrics).toContain('hive_finished_jobs_total{pool="jobs"} 1');
     });
   });
 

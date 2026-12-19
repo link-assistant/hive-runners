@@ -218,6 +218,17 @@ describe('runner class scheduling and labels', () => {
         ['ci-node-2', ['ci-node-2', 'ci', 'node-2'], 'node-2'],
       ]
     );
+    const uneven = scaleSets(
+      { ...k3s, capacity: 3, warmRunners: 1 },
+      { nodes: ['node-1', 'node-2'] }
+    );
+    assert.deepEqual(
+      uneven.map(({ min, max }) => [min, max]),
+      [
+        [1, 2],
+        [0, 1],
+      ]
+    );
     const values = arcValues(k3s, undefined, false, sets[1]);
     assert.deepEqual(values.template.spec.nodeSelector, {
       'kubernetes.io/hostname': 'node-2',
@@ -260,7 +271,7 @@ describe('runner class scheduling and labels', () => {
     assert.throws(() => validateConfig(fleet(classes(1))), /priorit/);
   });
 
-  it('refuses packing without the mostAllocated scheduler and classes on GitLab', () => {
+  it('refuses packing without its scheduler and GitLab classes without identities', () => {
     assert.throws(
       () =>
         validateConfig(
@@ -288,7 +299,7 @@ describe('runner class scheduling and labels', () => {
             null
           )
         ),
-      /GitHub pool/
+      /GitLab class runner ID/
     );
   });
 });
@@ -368,7 +379,7 @@ describe('host Docker mode', () => {
     );
   });
 
-  it('refuses hostDocker for paid pools, GitLab and Minikube', () => {
+  it('refuses hostDocker for paid pools and Minikube', () => {
     assert.throws(
       () => validateConfig(fleet({ containerMode: 'hostDocker' }, null)),
       /hostDocker needs a k3s cluster/
@@ -386,7 +397,7 @@ describe('host Docker mode', () => {
             null
           )
         ),
-      /GitLab pools cannot use the host Docker daemon/
+      /hostDocker needs a k3s cluster/
     );
     assert.throws(
       () =>
@@ -517,17 +528,14 @@ describe('k3s cluster configuration', () => {
         ),
       /serves one pool with maxMachines 1/
     );
-    assert.throws(
-      () =>
-        validateConfig(
-          fleet({
-            scope: 'group/project',
-            platform: 'gitlab',
-            gitlabRunnerId: 42,
-          })
-        ),
-      /without GPUs; use Minikube for GitLab/
+    const gitlab = validateConfig(
+      fleet({
+        scope: 'group/project',
+        platform: 'gitlab',
+        gitlabRunnerId: 42,
+      })
     );
+    assert.equal(gitlab.pools.ci.profile, 'k3s');
   });
 
   it('builds the inventory and playbook variables', async () => {

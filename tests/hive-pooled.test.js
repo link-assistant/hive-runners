@@ -83,6 +83,9 @@ describe('pooled admission configuration', () => {
     assert.equal(admission.minStartIntervalMs, 60000);
     assert.equal(jobWeight(admission, ['self-hosted', 'HEAVY']), 2);
     assert.equal(jobWeight(admission, ['ci']), 1);
+    assert.equal(jobWeight(admission, ['constructor']), 1);
+    assert.equal(jobWeight(admission, ['HEAVY'], 'gitlab'), 1);
+    assert.equal(jobWeight(admission, ['heavy'], 'gitlab'), 2);
   });
 
   it('keeps fixedShare as the default mode', () => {
@@ -120,6 +123,28 @@ describe('pooled admission configuration', () => {
   });
 
   it('rejects invalid thresholds, strategies and sources', () => {
+    assert.throws(
+      () =>
+        admissionConfig(
+          { mode: 'pooled' },
+          { HIVE_ADMISSION_RAM_JOB_SLICE: 'jobs.slice' }
+        ),
+      /jobSlice requires cgroup RAM admission/
+    );
+    assert.throws(
+      () =>
+        admissionConfig(
+          {
+            mode: 'pooled',
+            ram: {
+              source: ['cgroup', 'system-ci.slice'],
+              jobSlice: '../outside.slice',
+            },
+          },
+          {}
+        ),
+      /Invalid job slice/
+    );
     assert.throws(() => basisPoints('0%', 'x'), /Invalid x|x/);
     assert.throws(() => basisPoints('101%', 'x'), /x/);
     assert.throws(() => basisPoints(1.5, 'x'), /Invalid x/);
@@ -212,6 +237,21 @@ describe('pooled admission thresholds', () => {
     assert.match(stale.rejected['admission/ram'], /stale/);
   });
 
+  it('requires complete, dated samples before admitting a job', () => {
+    const admission = ramOnly('dequeue-one-at-a-time', '0s');
+    for (const ram of [
+      { used: 0, total: 1000 },
+      { used: 0, total: 1000, observedAt: NaN },
+      { total: 1000, observedAt: 1000000 },
+      { used: 0, total: 0, observedAt: 1000000 },
+      { used: 700, total: 1000, observedAt: 1000000, activeJobs: -1 },
+    ]) {
+      const result = plan(admission, 0, { readings: { ram } });
+      assert.deepEqual(result.selected, []);
+      assert.deepEqual(result.queued, { ram: 2 });
+    }
+  });
+
   it('waits minStartInterval after the previous start', () => {
     const admission = ramOnly();
     const soon = plan(admission, 0, { lastStartAt: 1000000 - 59999 });
@@ -269,7 +309,97 @@ describe('pooled admission thresholds', () => {
   });
 });
 
+describe('pooled sample freshness and job occupancy', () => {
+  it('dates a slow probe from the start of sampling and rejects empty CPU data', async () => {
+    const config = admissionConfig(
+      { mode: 'pooled', cpu: { source: 'load1' } },
+      {}
+    );
+    const admission = {
+      ...config,
+      rules: config.rules.filter(({ resource }) => resource === 'cpu'),
+    };
+    let clock = 980000;
+    const result = await pooledReadings(admission, {
+      now: () => clock,
+      read: async () => {
+        clock = 1000000;
+        return '0.1 0.1 0.1 1/100 1\n';
+      },
+    });
+    assert.equal(result.readings.cpu.observedAt, 980000);
+    assert.deepEqual(plan(admission, 0, result).queued, { cpu: 2 });
+    const blank = await pooledReadings(admission, { read: async () => '\n' });
+    assert.match(blank.errors.cpu, /Invalid cpu reading/);
+  });
+
+  it('checks external work in a job slice when a separate quota throttles', async () => {
+    const admission = parsed(
+      `(admission (mode pooled) (minStartInterval 0s)
+        (ram (source cgroup system-ci.slice) (jobSlice system-ci-jobs.slice))
+        (gitlabApi (75% dequeue-one-at-a-time)))`,
+      { HIVE_ADMISSION_RAM_JOB_SLICE: 'other.slice' }
+    );
+    const base = '/sys/fs/cgroup/system.slice/system-ci.slice';
+    const events = `${base}/system-ci-jobs.slice/cgroup.events`;
+    const files = {
+      [`${base}/memory.current`]: '10\n',
+      [`${base}/memory.high`]: '1000\n',
+      '/proc/loadavg': '0.1 0.1 0.1 1/100 1\n',
+      [events]: 'populated 1\nfrozen 0\n',
+    };
+    const sample = async (used = 75) =>
+      plan(
+        admission,
+        0,
+        await pooledReadings(admission, {
+          now: () => 1000000,
+          read: async (path) => {
+            if (!Object.hasOwn(files, path)) {
+              throw new Error('Missing fixture');
+            }
+            return files[path];
+          },
+          statfs: async () => ({ blocks: 100, bavail: 100, bsize: gib }),
+          gitlabUsage: async () => ({ used, total: 100 }),
+        })
+      );
+    assert.deepEqual((await sample()).queued, { gitlabApi: 2 });
+    assert.ok((await sample(74)).selected.length > 0);
+    for (const invalid of ['', 'populated 2', 'populated 0\npopulated 1']) {
+      files[events] = invalid;
+      assert.deepEqual((await sample()).queued, { ram: 2 });
+    }
+    delete files[events];
+    assert.deepEqual((await sample()).queued, { ram: 2 });
+    files[events] = 'populated 0\n';
+    assert.equal((await sample()).selected.length, 1);
+    for (const invalid of ['\n', '0x10', '1e2']) {
+      files[`${base}/memory.current`] = invalid;
+      assert.deepEqual((await sample()).queued, { ram: 2 });
+    }
+  });
+});
+
 describe('pooled admission probes', () => {
+  it('holds GitLab starts at the configured API threshold and fails closed on missing quota', async () => {
+    const admission = admissionConfig(
+      { mode: 'pooled', gitlabApi: ['75%', 'enqueue'] },
+      {}
+    );
+    const { readings } = await pooledReadings(admission, {
+      gitlabUsage: async () => ({ used: 75, total: 100 }),
+      now: () => 1000000,
+      read: async () => '',
+      statfs: async () => ({}),
+    });
+    assert.deepEqual(
+      plan(admission, 0, { readings: { gitlabApi: readings.gitlabApi } })
+        .queued,
+      { gitlabApi: 2 }
+    );
+    assert.deepEqual(plan(admission, 0).queued, { gitlabApi: 2 });
+  });
   it('uses custom resource reservations and rejects stale probe timestamps', async () => {
     const config = admissionConfig(
       {
@@ -457,6 +587,18 @@ describe('pooled admission in the local controller', () => {
           }),
       };
       const state = join(directory, 'state');
+      for (const invalid of [
+        undefined,
+        { ...sample('workstation'), observedAt: clock - 10001 },
+        { ...sample('workstation'), identity: 'wrong-host' },
+      ]) {
+        const refused = await startLocal(config, state, {
+          ...opts,
+          monitor: async () => invalid,
+        });
+        assert.equal(refused.active, 0);
+        assert.equal(workers.size, 0);
+      }
       const first = await startLocal(config, state, opts);
       assert.equal(first.active, 1);
       assert.deepEqual(first.queued, { minStartInterval: 1 });

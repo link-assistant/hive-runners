@@ -4,7 +4,8 @@ import { isAbsolute } from 'node:path';
 import { integer, match, object, requireValue } from '../config.js';
 import { labelList } from '../labels.js';
 import { parseNotation, fromCompact } from '../notation.js';
-import { sliceName, slicePath } from '../slices.js';
+import { sliceName } from '../slices.js';
+import { cgroupMemory } from './cgroup.js';
 
 /** Strategies and defaults follow hive-mind's queue configuration. */
 export const strategies = Object.freeze([
@@ -19,17 +20,20 @@ export const pooledResources = Object.freeze([
   'cpu',
   'disk',
   'githubApi',
+  'gitlabApi',
 ]);
 const environmentNames = {
   ram: 'RAM',
   cpu: 'CPU',
   disk: 'DISK',
   githubApi: 'GITHUB_API',
+  gitlabApi: 'GITLAB_API',
 };
 const defaults = {
   ram: { threshold: defaultThreshold, strategy: 'enqueue' },
   cpu: { threshold: defaultThreshold, strategy: 'enqueue' },
   disk: { threshold: defaultThreshold, strategy: 'enqueue' },
+  gitlabApi: { threshold: 7500, strategy: 'dequeue-one-at-a-time' },
   githubApi: { threshold: 7500, strategy: 'dequeue-one-at-a-time' },
 };
 const percent = /^([0-9]{1,3})(?:\.([0-9]{1,2}))?%$/;
@@ -89,12 +93,13 @@ function sourceOf(resource, rule) {
     );
     return { kind: 'statfs', path };
   }
-  if (resource === 'githubApi') {
+  if (['githubApi', 'gitlabApi'].includes(resource)) {
+    const platform = resource.slice(0, -3);
     requireValue(
-      kind === undefined || kind === 'github',
-      `Unsupported githubApi admission source ${kind}`
+      kind === undefined || kind === platform,
+      `Unsupported ${resource} admission source ${kind}`
     );
-    return { kind: 'github' };
+    return { kind: platform };
   }
   const builtin = kind ?? (resource === 'ram' ? 'meminfo' : 'load5');
   if (builtin === 'cgroup' && resource === 'ram') {
@@ -174,10 +179,19 @@ function configuredRuleSource(rule, resource, env, prefix, budgetSlice) {
       ? JSON.parse(configuredSource)
       : configuredSource) ??
     (budgetSlice && resource === 'ram' ? ['cgroup', budgetSlice] : undefined);
-  return sourceOf(resource, {
+  const result = sourceOf(resource, {
     source,
     path: rule.path ?? env[`${prefix}_PATH`],
   });
+  const jobSlice = rule.jobSlice ?? env[`${prefix}_JOB_SLICE`];
+  if (jobSlice !== undefined) {
+    requireValue(
+      result.kind === 'cgroup',
+      'jobSlice requires cgroup RAM admission'
+    );
+    result.jobSlice = match(jobSlice, sliceName, 'job slice');
+  }
+  return result;
 }
 
 function weightsOf(value) {
@@ -190,14 +204,17 @@ function weightsOf(value) {
         'Use (label NAME WEIGHT) admission weights'
       );
       return [
-        labelList(pair[0], 'weight label')[0].toLowerCase(),
+        labelList(pair[0], 'weight label')[0],
         integer(pair[1], 1, 64, 'admission weight'),
       ];
     }
   );
   return {
     default: integer(weights.default ?? 1, 1, 64, 'default admission weight'),
-    labels: Object.fromEntries(entries),
+    tags: Object.fromEntries(entries),
+    labels: Object.fromEntries(
+      entries.map(([name, value]) => [name.toLowerCase(), value])
+    ),
   };
 }
 
@@ -242,9 +259,10 @@ export function admissionConfig(
     .filter(
       (resource) =>
         Object.hasOwn(block, resource) ||
-        resource !== 'githubApi' ||
-        github ||
-        env.HIVE_ADMISSION_GITHUB_API_SOURCE
+        !resource.endsWith('Api') ||
+        (resource === 'githubApi' && github) ||
+        env[`HIVE_ADMISSION_${environmentNames[resource]}_SOURCE`] ||
+        env[`HIVE_ADMISSION_${environmentNames[resource]}_THRESHOLD`]
     )
     .map((resource) => ruleOf(resource, block[resource], env, budgetSlice))
     .concat(custom.map(([resource, rule]) => ruleOf(resource, rule, env)));
@@ -264,10 +282,15 @@ export function admissionConfig(
   };
 }
 
-export function jobWeight(admission, labels = []) {
+export function jobWeight(admission, labels = [], platform = 'github') {
+  const gitlab = platform === 'gitlab';
+  const weights = gitlab ? admission.weights.tags : admission.weights.labels;
   return Math.max(
     admission.weights.default,
-    ...labels.map((label) => admission.weights.labels[label.toLowerCase()] ?? 0)
+    ...labels.map((label) => {
+      const key = gitlab ? label : label.toLowerCase();
+      return Object.hasOwn(weights, key) ? weights[key] : 0;
+    })
   );
 }
 
@@ -282,19 +305,6 @@ async function meminfo(read) {
   return { used: total - field('MemAvailable'), total };
 }
 
-async function cgroupMemory(read, slice) {
-  const base = `/sys/fs/cgroup/${slicePath(slice)}`;
-  const value = async (name) => (await read(`${base}/${name}`, 'utf8')).trim();
-  const used = Number(await value('memory.current'));
-  const high = await value('memory.high');
-  const limit = high === 'max' ? await value('memory.max') : high;
-  requireValue(
-    Number.isSafeInteger(used) && /^[0-9]+$/.test(limit),
-    `Set MemoryHigh or MemoryMax on ${slice} for pooled admission`
-  );
-  return { used, total: Number(limit) };
-}
-
 async function commandReading(run, argv) {
   const value = JSON.parse(await run(argv[0], argv.slice(1)));
   const { used, total, observedAt, activeJobs } = value;
@@ -303,10 +313,14 @@ async function commandReading(run, argv) {
 
 const readers = {
   meminfo: (source, { read }) => meminfo(read),
-  cgroup: (source, { read }) => cgroupMemory(read, source.slice),
+  cgroup: cgroupMemory,
   async load(source, { read, cpus }) {
-    const fields = (await read('/proc/loadavg', 'utf8')).split(' ');
+    const fields = (await read('/proc/loadavg', 'utf8')).trim().split(/\s+/);
     const index = { load1: 0, load5: 1, load15: 2 }[source.kind];
+    requireValue(
+      /^[0-9]+(?:\.[0-9]+)?$/.test(fields[index]),
+      'Invalid cpu reading'
+    );
     return { used: Number(fields[index]), total: cpus };
   },
   async statfs(source, { statfs }) {
@@ -315,6 +329,10 @@ const readers = {
       used: (info.blocks - info.bavail) * info.bsize,
       total: info.blocks * info.bsize,
     };
+  },
+  gitlab(source, { gitlabUsage }) {
+    requireValue(gitlabUsage, 'No GitLab pool reports API usage');
+    return gitlabUsage();
   },
   github(source, { githubUsage }) {
     requireValue(githubUsage, 'No GitHub pool reports API usage');
@@ -326,17 +344,15 @@ const readers = {
   },
 };
 
-function validateReading(resource, reading) {
-  requireValue(
-    Number.isFinite(reading.used) &&
-      Number.isFinite(reading.total) &&
-      reading.used >= 0 &&
-      reading.total > 0 &&
-      (reading.observedAt === undefined ||
-        Number.isFinite(reading.observedAt)) &&
-      (reading.activeJobs === undefined ||
-        (Number.isSafeInteger(reading.activeJobs) && reading.activeJobs >= 0)),
-    `Invalid ${resource} reading`
+function validReading(reading) {
+  return (
+    Number.isFinite(reading?.used) &&
+    Number.isFinite(reading.total) &&
+    reading.used >= 0 &&
+    reading.total > 0 &&
+    Number.isFinite(reading.observedAt) &&
+    (reading.activeJobs === undefined ||
+      (Number.isSafeInteger(reading.activeJobs) && reading.activeJobs >= 0))
   );
 }
 
@@ -348,20 +364,23 @@ export async function pooledReadings(admission, dependencies = {}) {
     run,
     cpus = availableParallelism(),
     githubUsage,
+    gitlabUsage,
     now = Date.now,
   } = dependencies;
   const readings = {};
   const errors = {};
   for (const { resource, source } of admission.rules) {
     try {
+      const startedAt = now();
       const reading = await readers[
         source.kind.startsWith('load') ? 'load' : source.kind
-      ](source, { read, statfs, run, cpus, githubUsage });
-      validateReading(resource, reading);
-      readings[resource] = {
-        ...reading,
-        observedAt: reading.observedAt ?? now(),
-      };
+      ](source, { read, statfs, run, cpus, githubUsage, gitlabUsage });
+      const sample = { ...reading };
+      if (reading.observedAt === undefined) {
+        sample.observedAt = startedAt;
+      }
+      requireValue(validReading(sample), `Invalid ${resource} reading`);
+      readings[resource] = sample;
     } catch (error) {
       errors[resource] = error.message;
     }
@@ -376,6 +395,7 @@ export function claimOf(resource, limits) {
     disk: limits.diskMiB * mebibyte,
     cpu: limits.cpuMillis / 1000,
     githubApi: 0,
+    gitlabApi: 0,
   }[resource];
 }
 
@@ -408,7 +428,8 @@ function verdict(admission, readings, errors, leases, now, maxAgeMs) {
   for (const rule of admission.rules) {
     const reading = readings[rule.resource];
     if (
-      !reading ||
+      !validReading(reading) ||
+      (rule.source?.jobSlice && reading.activeJobs === undefined) ||
       errors[rule.resource] ||
       now - reading.observedAt > maxAgeMs ||
       reading.observedAt > now
@@ -416,7 +437,8 @@ function verdict(admission, readings, errors, leases, now, maxAgeMs) {
       // Missing or stale telemetry fails closed whatever the strategy.
       blocked.push(rule.resource);
       reasons[rule.resource] =
-        errors[rule.resource] ?? 'Missing or stale pooled admission reading';
+        errors[rule.resource] ??
+        'Missing, invalid or stale pooled admission reading';
       continue;
     }
     const used = reading.used + reserved(admission, rule, reading, leases);
@@ -459,6 +481,7 @@ export function selectPooled({
   now,
   maxAgeMs,
   lastStartAt = 0,
+  place = leastLoaded,
 }) {
   const selected = [];
   const queued = {};
@@ -498,7 +521,7 @@ export function selectPooled({
       hold(state.solo, jobs.length - index);
       break;
     }
-    const best = leastLoaded(job.options, running);
+    const best = place(job.options, running);
     if (!best) {
       continue;
     }

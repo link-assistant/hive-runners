@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { requireValue } from '../config.js';
 import { runProcess } from '../process.js';
-import { selectWorkers } from './admission.js';
+import { placement, selectWorkers } from './admission.js';
 import { backendFor } from './backends.js';
 import { localConfig, workerOption } from './config.js';
 import { pooledReadings, jobWeight, selectPooled } from './pooled.js';
@@ -148,8 +148,12 @@ function nodesFor(pool, job) {
   if (!pool.hostLabel) {
     return pool.nodes;
   }
-  const named = new Set(job.labels.map((label) => label.toLowerCase()));
-  const pinned = pool.nodes.filter((node) => named.has(node.toLowerCase()));
+  const normalize =
+    pool.platform === 'gitlab'
+      ? (label) => label
+      : (label) => label.toLowerCase();
+  const named = new Set(job.labels.map(normalize));
+  const pinned = pool.nodes.filter((node) => named.has(normalize(node)));
   return pinned.length ? pinned : pool.nodes;
 }
 
@@ -222,23 +226,59 @@ function queueOrder(state, jobs, now) {
   );
 }
 
-async function pooledPlan(ctx, jobs, errors) {
+async function pooledPlan(ctx, jobs, errors, samples) {
   const { config, state, now, run, providers } = ctx;
   const admission = config.admission;
-  const usage = Object.values(config.pools).find(
-    (pool) => pool.platform === 'github' && providers[pool.id]?.apiUsage
-  );
+  const usage = (platform) => async () => {
+    const pools = Object.values(config.pools).filter(
+      (pool) => pool.platform === platform
+    );
+    requireValue(pools.length, `No ${platform} pool reports API usage`);
+    let highest;
+    for (const pool of pools) {
+      const reading = await providers[pool.id].apiUsage();
+      requireValue(
+        Number.isFinite(reading.used) &&
+          reading.used >= 0 &&
+          Number.isFinite(reading.total) &&
+          reading.total > 0,
+        'Invalid API usage'
+      );
+      if (
+        !highest ||
+        reading.used / reading.total > highest.used / highest.total
+      ) {
+        highest = reading;
+      }
+    }
+    return highest;
+  };
   const { readings, errors: failures } = await pooledReadings(admission, {
     run,
     now,
-    githubUsage: usage && (() => providers[usage.id].apiUsage()),
+    githubUsage: usage('github'),
+    gitlabUsage: usage('gitlab'),
   });
   const current = now();
   const ordered = queueOrder(state, jobs, current).map((job) => ({
     ...job,
-    weight: jobWeight(admission, job.labels),
+    weight: jobWeight(admission, job.labels, config.pools[job.pool].platform),
   }));
+  // Pooled thresholds replace fixed percentages. Physical availability,
+  // identity, sample age and outstanding reservations still bound every node.
+  const capacity = placement({
+    scopes: Object.values(config.scopes).map((scope) => ({
+      ...scope,
+      policy: { basis: 'free', percentage: 100 },
+    })),
+    samples,
+    leases: state.leases,
+    now: current,
+    maxAgeMs: maxSampleAge,
+  });
+  Object.assign(errors, capacity.rejected);
   const plan = selectPooled({
+    place: capacity.place,
     admission,
     readings,
     errors: failures,
@@ -264,7 +304,7 @@ async function admit(ctx, observations, demand, errors) {
   const jobs = await routeJobs(ctx, observations, samples, demand, errors);
   const pooled = config.admission?.mode === 'pooled';
   const plan = pooled
-    ? await pooledPlan(ctx, jobs, errors)
+    ? await pooledPlan(ctx, jobs, errors, samples)
     : selectWorkers({
         scopes: Object.values(config.scopes),
         samples,
@@ -279,13 +319,10 @@ async function admit(ctx, observations, demand, errors) {
     if (failedNodes.has(choice.node)) {
       continue;
     }
-    const plannedAt = pooled
-      ? plan.plannedAt
-      : Math.min(
-          ...Object.keys(choice.claims).map(
-            (scope) => samples[scope].observedAt
-          )
-        );
+    const plannedAt = Math.min(
+      pooled ? plan.plannedAt : Infinity,
+      ...Object.keys(choice.claims).map((scope) => samples[scope].observedAt)
+    );
     if (!(await launchWorker(ctx, choice, plannedAt, errors))) {
       failedNodes.add(choice.node);
     }

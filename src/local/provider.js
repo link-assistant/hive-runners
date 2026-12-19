@@ -68,7 +68,10 @@ export function runnerLabels(pool, lease) {
 
 function accepts(pool, labels) {
   return pool.nodes.some((node) =>
-    matchesLabels(labels, runnerLabels(pool, { node }), { implicit: false })
+    matchesLabels(labels, runnerLabels(pool, { node }), {
+      implicit: false,
+      caseSensitive: pool.platform === 'gitlab',
+    })
   );
 }
 
@@ -135,6 +138,7 @@ function githubProvider(client, pool) {
 
 function gitlabProvider(client, pool) {
   return {
+    apiUsage: () => client.rateLimit(),
     async queued() {
       await client.privateScope(pool.scope, 'project');
       return (await client.pendingJobs(pool.scope))

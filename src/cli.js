@@ -57,19 +57,19 @@ const commands = {
     'Replace the custom labels on a directly registered runner.',
   ],
   'retry-jobs': [
-    '--scope ORG/REPO --workflow WORKFLOW [--evidence-dir DIR]',
-    'Retry unacquired jobs and jobs with measured host OOM evidence in a private workflow.',
+    '--scope PATH --workflow WORKFLOW_OR_PIPELINE_ID [--platform github|gitlab] [--origin HTTPS_URL] [--evidence-dir DIR]',
+    'Retry GitHub infrastructure failures with evidence, or failed GitLab infrastructure jobs (at most two retries).',
   ],
   'gitlab-runners': [
     '--scope PATH [--kind project|group] [--origin HTTPS_URL]',
     'List runners for a private GitLab project or group.',
   ],
   'gitlab-create': [
-    '--scope PATH --name TAG [--kind project|group] [--origin HTTPS_URL]',
+    '--scope PATH --name TAG [--labels TAG[,TAG]] [--kind project|group] [--origin HTTPS_URL]',
     'Create a private, tag-only GitLab runner and print its one-time credential.',
   ],
   'gitlab-tag': [
-    '--id RUNNER_ID --name TAG [--origin HTTPS_URL]',
+    '--id RUNNER_ID (--name TAG | --labels TAG[,TAG]) [--origin HTTPS_URL]',
     'Replace a GitLab runner’s tags with the configured tag and disable untagged jobs.',
   ],
   'provider-list': [
@@ -220,7 +220,10 @@ async function gitlabCommand(command, options, { env, fetcher }) {
     fetcher
   );
   if (command === 'gitlab-tag') {
-    return client.configureRunner(Number(options.id), options.name);
+    return client.configureRunner(
+      Number(options.id),
+      options.labels === undefined ? options.name : options.labels.split(',')
+    );
   }
   const scope = match(options.scope, gitlabScope, 'GitLab scope');
   const kind = match(
@@ -229,7 +232,11 @@ async function gitlabCommand(command, options, { env, fetcher }) {
     'GitLab scope type'
   );
   if (command === 'gitlab-create') {
-    return client.createRunner(scope, kind, options.name);
+    return client.createRunner(
+      scope,
+      kind,
+      options.labels === undefined ? options.name : options.labels.split(',')
+    );
   }
   await client.privateScope(scope, kind);
   return client.listRunners(scope, kind);
@@ -372,6 +379,19 @@ async function localCommand(command, options, dependencies) {
 
 async function dispatch(command, options, dependencies) {
   if (command === 'retry-jobs') {
+    match(options.platform ?? 'github', /^(github|gitlab)$/, 'retry platform');
+    if (options.platform === 'gitlab') {
+      const { retryGitlabJobs } = await import('./gitlab-retry.js');
+      return retryGitlabJobs(
+        {
+          scope: options.scope,
+          pipeline: options.workflow,
+          origin: options.origin,
+          directory: options['evidence-dir'],
+        },
+        dependencies
+      );
+    }
     const { retryJobs } = await import('./retry-jobs.js');
     return retryJobs(
       {

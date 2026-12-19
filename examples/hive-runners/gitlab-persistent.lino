@@ -1,0 +1,12 @@
+(version 1)
+(prefix example)
+(hostBudget (slice system-ci.slice) (memoryHigh 7G) (memoryMax 8G) (swapMax 0))
+(pool deploy
+  (kind persistent) (platform gitlab) (scope your-group/private-project)
+  (gitlabRunnerId 103) (credentialsEnv HIVE_GITLAB_RUNNER_TOKEN)
+  (count 2) (version 18.6.1)
+  (sha256
+    (amd64 4acef3399fb017d65f0f8e04f374d050bdcc5f7f3c133d753502291517760817)
+    (arm64 7ac5d84800161883d9105b1adc95f4d440fab5b75fce00839c53903cf877a983))
+  (restart idleOnly) (pollSeconds 10) (waitSeconds 600)
+  (containerMode hostDocker))

@@ -1,0 +1,45 @@
+---
+- name: Stop polling for a removed class
+  ansible.builtin.command:
+    argv:
+      [
+        /usr/local/bin/hive-kubectl,
+        '{{ hive_profile }}',
+        scale,
+        'deployment/{{ retired.metadata.name }}',
+        --replicas=0,
+        --namespace=hive-runners,
+      ]
+- name: Wait for graceful completion of removed class jobs
+  ansible.builtin.command:
+    argv:
+      [
+        /usr/local/bin/hive-kubectl,
+        '{{ hive_profile }}',
+        wait,
+        --for=delete,
+        pods,
+        '--selector=app={{ retired.metadata.name }}',
+        --namespace=hive-runners,
+        --timeout=86400s,
+      ]
+- name: Remove the idle class release
+  ansible.builtin.command:
+    argv:
+      [
+        /usr/local/bin/helm,
+        uninstall,
+        '{{ retired.metadata.name }}',
+        --namespace=hive-runners,
+      ]
+- name: Remove the retired class credential
+  ansible.builtin.command:
+    argv:
+      [
+        /usr/local/bin/hive-kubectl,
+        '{{ hive_profile }}',
+        delete,
+        'secret/{{ retired.metadata.name }}-auth',
+        --namespace=hive-runners,
+        --ignore-not-found,
+      ]

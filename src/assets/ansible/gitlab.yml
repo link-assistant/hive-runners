@@ -5,7 +5,7 @@
   gather_facts: false
   vars_files: [versions.yml]
   tasks:
-    - name: Prepare the machine and launch Minikube
+    - name: Prepare the machine and its cluster tools
       tags: [deploy]
       ansible.builtin.import_tasks: bootstrap.yml
     - name: Manage GitLab Runner with private cluster credentials
@@ -19,44 +19,18 @@
           block:
             - name: Configure pool admission, network and job resources
               ansible.builtin.import_tasks: pool-policy.yml
-            - name: Install the GitLab runner authentication secret
-              no_log: true
+            - name: Install non-preempting runner priorities
+              loop: '{{ hive_priority_classes | default([]) }}'
               ansible.builtin.command:
                 argv:
                   [
                     /usr/local/bin/hive-kubectl,
                     '{{ hive_profile }}',
                     apply,
-                    --server-side,
                     -f,
                     '-',
                   ]
-                stdin: >-
-                  {{ {'apiVersion': 'v1', 'kind': 'Secret',
-                    'metadata': {'name': 'hive-gitlab-auth', 'namespace': 'hive-runners'},
-                    'type': 'Opaque',
-                    'data': {'runner-token': ((lookup('ansible.builtin.env', 'HIVE_RUNNER_AUTH_JSON') | from_json)['runner-token'] | b64encode),
-                      'runner-registration-token': ''}} | to_json }}
-            - name: Set the custom CA used by the runner and GitLab helper
-              when: hive_gitlab_values.certsSecretName is defined
-              no_log: true
-              ansible.builtin.command:
-                argv:
-                  [
-                    /usr/local/bin/hive-kubectl,
-                    '{{ hive_profile }}',
-                    apply,
-                    --server-side,
-                    -f,
-                    '-',
-                  ]
-                stdin: >-
-                  {{ {'apiVersion': 'v1', 'kind': 'Secret',
-                    'metadata': {'name': 'hive-gitlab-ca', 'namespace': 'hive-runners'},
-                    'type': 'Opaque',
-                    'data': {cert.key: (cert.value | b64encode)}} | to_json }}
-              vars:
-                cert: "{{ (lookup('ansible.builtin.env', 'HIVE_RUNNER_AUTH_JSON') | from_json | dict2items | rejectattr('key', 'equalto', 'runner-token') | list)[0] }}"
+                stdin: '{{ item | to_json }}'
             - name: Allow HTTPS to selected private GitLab endpoints
               when: hive_gitlab_egress | length > 0
               ansible.builtin.command:
@@ -95,22 +69,36 @@
                     --namespace=hive-runners,
                     --ignore-not-found,
                   ]
-            - name: Install the official GitLab Runner Helm chart
+            - name: Find previously managed GitLab releases
               ansible.builtin.command:
                 argv:
-                  - /usr/local/bin/helm
-                  - upgrade
-                  - --install
-                  - hive-gitlab
-                  - gitlab-runner
-                  - --repo
-                  - https://charts.gitlab.io
-                  - --version
-                  - '{{ hive_gitlab_version }}'
-                  - --namespace=hive-runners
-                  - --values=-
-                  - --wait
-                stdin: '{{ hive_gitlab_values | to_json }}'
+                  [
+                    /usr/local/bin/hive-kubectl,
+                    '{{ hive_profile }}',
+                    get,
+                    deployments,
+                    --namespace=hive-runners,
+                    -o,
+                    json,
+                  ]
+              register: hive_previous_gitlab
+              changed_when: false
+            - name: Retire removed GitLab classes after their jobs complete
+              ansible.builtin.include_tasks: gitlab-retire.yml
+              loop: '{{ (hive_previous_gitlab.stdout | from_json)["items"] }}'
+              loop_control:
+                loop_var: retired
+              when:
+                - retired.metadata.labels.get('hive-runners.net/workload', '') == 'manager' or retired.metadata.name == 'hive-gitlab'
+                - retired.metadata.name not in (hive_gitlab_releases | map(attribute='name') | list)
+            - name: Install each independently authenticated GitLab class
+              ansible.builtin.include_tasks: gitlab-release.yml
+              loop: '{{ hive_gitlab_releases }}'
+              loop_control:
+                loop_var: release
+              vars:
+                hive_auth: "{{ lookup('ansible.builtin.env', 'HIVE_RUNNER_AUTH_JSON') | from_json }}"
+                hive_release_auth: '{{ hive_auth[release.name] if release.name in hive_auth else hive_auth }}'
         - name: Gracefully stop runner polling on this host
           tags: [drain]
           ansible.builtin.command:
@@ -119,7 +107,8 @@
                 /usr/local/bin/hive-kubectl,
                 '{{ hive_profile }}',
                 scale,
-                'deployment/hive-gitlab',
+                deployment,
+                '--selector=hive-runners.net/workload=manager',
                 --replicas=0,
                 --namespace=hive-runners,
               ]
@@ -145,5 +134,6 @@
             hive_observed_pods: '{{ (hive_gitlab_pods.stdout | from_json)["items"] | length }}'
         - name: Remove the idle GitLab pool profile from a spare host
           tags: [park]
+          when: hive_cluster | default('minikube') != 'k3s'
           ansible.builtin.command:
             argv: [/usr/local/bin/minikube, -p, '{{ hive_profile }}', delete]

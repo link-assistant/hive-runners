@@ -1,0 +1,9 @@
+https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/using-labels-with-self-hosted-runners
+Retrieved 2026-12-17
+HTML SHA256 006b52f5fe47aca7033450182d770811e53d9ed9c40405077ac38903246841e5
+41: Runner groups
+42: Runner scale sets
+43: Actions Runner Controller
+44: Support for ARC
+45: Security
+46: Secrets

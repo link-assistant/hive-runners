@@ -1,3 +1,5 @@
+import { gitlabBindings } from './gitlab-bindings.js';
+import { gitlabPools } from './gitlab.js';
 import { isIP } from 'node:net';
 import { URL } from 'node:url';
 import { classSettings } from './classes.js';
@@ -193,14 +195,9 @@ function clusterSettings(pool, platform, capacity) {
     ),
   };
   requireValue(
-    platform !== 'gitlab' || cluster.containerMode !== 'hostDocker',
-    'GitLab pools cannot use the host Docker daemon'
-  );
-  requireValue(
-    (platform !== 'gitlab' || cluster.containerMode !== 'process') &&
-      (cluster.isolation !== 'job' ||
-        cluster.containerMode === 'kubernetes-novolume'),
-    'GitLab requires Kubernetes and job isolation requires unprivileged Kubernetes jobs'
+    cluster.isolation !== 'job' ||
+      cluster.containerMode === 'kubernetes-novolume',
+    'Job isolation requires unprivileged Kubernetes jobs'
   );
   return {
     ...cluster,
@@ -302,6 +299,7 @@ function gitlabSettings(pool) {
   );
   return {
     gitlabUrl,
+    ...gitlabBindings(pool.gitlabRunners),
     gitlabEgressIPv4,
     ...(pool.gitlabCAEnv
       ? {
@@ -317,12 +315,15 @@ function gitlabSettings(pool) {
       /^(project|group)$/,
       'GitLab scope type'
     ),
-    gitlabRunnerId: integer(
-      pool.gitlabRunnerId,
-      1,
-      Number.MAX_SAFE_INTEGER,
-      'GitLab runner ID'
-    ),
+    gitlabRunnerId:
+      pool.classes || pool.gitlabRunners
+        ? undefined
+        : integer(
+            pool.gitlabRunnerId,
+            1,
+            Number.MAX_SAFE_INTEGER,
+            'GitLab runner ID'
+          ),
     gitlabChartVersion: match(
       pool.gitlabChartVersion ?? '0.95.0',
       version,
@@ -440,8 +441,8 @@ function checkPlacement(pool, cluster) {
     'packing mostAllocated needs a k3s cluster with (scheduler mostAllocated)'
   );
   requireValue(
-    !k3s || (pool.platform === 'github' && !pool.job.gpus),
-    'A k3s cluster runs ARC scale sets without GPUs; use Minikube for GitLab and GPU pools'
+    !k3s || !pool.job.gpus,
+    'A k3s cluster runs without GPUs; use Minikube for GPU pools'
   );
   requireValue(
     !k3s || (pool.provider === null && pool.spareHost === undefined),
@@ -481,6 +482,9 @@ function poolConfig(value, name, providers, cluster) {
         : 'minikube',
     ...poolCredentials(pool, platform),
     ...clusterSettings(pool, platform, capacity),
+    ...(platform === 'gitlab' && k3s
+      ? { gitlabNodes: [cluster.server, ...cluster.agents] }
+      : {}),
     ...spareSettings(pool, isProject, provider),
   };
   Object.assign(
@@ -493,6 +497,7 @@ function poolConfig(value, name, providers, cluster) {
       labels: settings.labels,
     })
   );
+  validateGitlabIdentities(settings);
   checkPlacement(settings, cluster);
   const supply =
     (provider && providers[provider].hardware) || settings.spareHost?.hardware;
@@ -529,6 +534,10 @@ function accountConfig(value, name, pools) {
   requireValue(
     !pools[pool].classes,
     'Paid pools sell one job size; runner classes are for private pools'
+  );
+  requireValue(
+    !pools[pool].gitlabRunners,
+    'Paid GitLab pools require one runner identity; host bindings are for private pools'
   );
   requireValue(
     Array.isArray(account.upstreams ?? []),
@@ -593,6 +602,7 @@ function validateFleet(pools, providers, persistentPools) {
     poolRepositories(pool).flatMap((repository) =>
       scaleSetsOf(pool).map((set) => ({
         name: set.name,
+        caseSensitive: pool.platform === 'gitlab',
         route: `${pool.platform}/${pool.gitlabUrl ?? ''}/${repository.toLowerCase()}`,
         primary: set.primary,
         labels: set.labels,
@@ -606,8 +616,16 @@ function validateFleet(pools, providers, persistentPools) {
     'The same repository and runner label cannot belong to multiple pools'
   );
   checkLabelOverlap(entries);
-  const gitlabRunners = Object.values(pools)
+  const gitlabRunners = [
+    ...Object.values(pools),
+    ...Object.values(persistentPools),
+  ]
     .filter(({ platform }) => platform === 'gitlab')
+    .flatMap((pool) => [
+      ...new Map(
+        gitlabPools(pool).map((entry) => [entry.gitlabRunnerId, entry])
+      ).values(),
+    ])
     .map(({ gitlabUrl, gitlabRunnerId }) => `${gitlabUrl}/${gitlabRunnerId}`);
   requireValue(
     new Set(gitlabRunners).size === gitlabRunners.length,
@@ -796,4 +814,46 @@ export function arcCredentials(envName, env) {
     'Use the ARC GitHub token or GitHub App credential fields'
   );
   return fields;
+}
+
+function validateGitlabIdentities(settings) {
+  const platform = settings.platform;
+  if (platform === 'gitlab') {
+    const identities = settings.classes
+      ? Object.values(settings.classes)
+      : [settings];
+    const ids = identities.flatMap((entry) =>
+      entry.gitlabRunners
+        ? Object.values(entry.gitlabRunners).map(
+            (binding) => binding.gitlabRunnerId
+          )
+        : [entry.gitlabRunnerId]
+    );
+    for (const entry of identities) {
+      if (settings.gitlabNodes && entry.gitlabRunners) {
+        for (const host of Object.keys(entry.gitlabRunners)) {
+          requireValue(
+            settings.gitlabNodes.includes(host),
+            `Unknown GitLab runner host ${host}`
+          );
+        }
+      }
+      requireValue(
+        !entry.gitlabRunners || entry.hostLabel,
+        'gitlabRunners bindings require hostLabel true'
+      );
+    }
+    requireValue(
+      new Set(ids).size === ids.length,
+      'Each GitLab class and host needs its own runner ID'
+    );
+    for (const entry of gitlabPools(settings, {
+      nodes: settings.gitlabNodes,
+    })) {
+      requireValue(
+        !entry.hostLabel || entry.host,
+        'GitLab hostLabel needs gitlabRunners identities for every inventory host'
+      );
+    }
+  }
 }

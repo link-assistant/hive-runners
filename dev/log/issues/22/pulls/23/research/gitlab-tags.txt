@@ -1,0 +1,9 @@
+https://docs.gitlab.com/ci/runners/configure_runners/
+Retrieved 2026-12-17
+HTML SHA256 cd679121f363131abce71419cb5f553ba477903250d457a1714a9526beb0abde
+522: rails
+523: .
+524: To run untagged jobs, select the
+525: Run untagged jobs
+526: checkbox.
+527: Select

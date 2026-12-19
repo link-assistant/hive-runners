@@ -92,5 +92,8 @@ export function allocation(pool) {
     pool.capacity,
     pool.runnerImage,
     offerProfile(pool),
+    ...(pool.platform === 'gitlab'
+      ? [[pool.gitlabRunners ?? null, pool.classes ?? null]]
+      : []),
   ]);
 }

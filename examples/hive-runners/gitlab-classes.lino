@@ -1,0 +1,11 @@
+(version 1)
+(cluster (kind k3s) (server node-1) (agents node-2) (scheduler mostAllocated))
+(pool ci
+  (platform gitlab) (scope your-group/private-project)
+  (cpus 6) (memoryMiB 12288) (diskMiB 102400)
+  (containerMode kubernetes-novolume) (packing mostAllocated)
+  (classes
+    (light (cpuMillis 500) (memoryMiB 1024) (priority 10)
+      (gitlabRunnerId 101) (credentialsEnv GITLAB_LIGHT_TOKEN))
+    (heavy (cpuMillis 2000) (memoryMiB 4096) (cpuLimit 4000) (priority 100)
+      (gitlabRunnerId 102) (credentialsEnv GITLAB_HEAVY_TOKEN))))

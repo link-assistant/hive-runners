@@ -348,6 +348,7 @@ describe('local private provider registration', () => {
     temporary(async (directory) => {
       const config = await fixture(directory);
       config.pools['local-builds'].platform = 'gitlab';
+      config.pools['local-builds'].label = 'linux';
       const pool = localConfig(config).pools['local-builds'];
       await writeFile(pool.tokenFile, 'private-token', { mode: 0o600 });
       let visibility = 'private';
@@ -378,6 +379,7 @@ describe('local private provider registration', () => {
             { id: 1, status: 'pending', tag_list: [pool.label] },
             { id: 2, status: 'pending', tag_list: [pool.label, 'another'] },
             { id: 3, status: 'pending', tag_list: [pool.label], runner: {} },
+            { id: 6, status: 'pending', tag_list: [pool.label.toUpperCase()] },
           ]);
         }
         if (path.endsWith('/runners')) {

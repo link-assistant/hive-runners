@@ -5,7 +5,11 @@ import {
   poolRepositories,
   requireValue,
 } from '../config.js';
+import { counters, observeCompletion } from './job-metrics.js';
+import { clusterNodes } from '../cluster.js';
+import { scaleSets } from '../arc.js';
 import { matchesLabels } from '../labels.js';
+import { gitlabPools } from '../gitlab.js';
 
 export function secureEqual(value, expected) {
   const provided = Buffer.from(typeof value === 'string' ? value : '');
@@ -189,6 +193,9 @@ function jobRecorder(
         store.put('workload', key, { pool, stage, seen: time });
       } else {
         store.delete('workload', key);
+        if (ownRunner && minutes) {
+          observeCompletion(store, pool, job, started, charge);
+        }
       }
       return true;
     });
@@ -216,6 +223,117 @@ function activeWorkloads(store, pools, time) {
     });
   }
   return status;
+}
+
+function webhookRouting(config, record) {
+  const nodes = config.cluster ? clusterNodes(config.cluster) : [];
+  const githubRoutes = Object.entries(config.pools)
+    .flatMap(([name, pool]) =>
+      pool.platform === 'github'
+        ? scaleSets(pool, { nodes }).map((set) => ({
+            name,
+            pool,
+            set,
+            priority: set.priority ?? pool.priority ?? 0,
+          }))
+        : []
+    )
+    .sort((a, b) => b.priority - a.priority);
+
+  function ingest(payload, authorizedPools) {
+    const { action, repository, workflow_job: job } = payload;
+    const repo = repository?.full_name;
+    if (
+      !Object.hasOwn(stages, action) ||
+      !repository?.private ||
+      !githubScope.test(repo) ||
+      !repo.includes('/') ||
+      !Array.isArray(job?.labels)
+    ) {
+      return false;
+    }
+    const matches = githubRoutes.filter(
+      ({ name, pool, set }) =>
+        authorizedPools.has(name) &&
+        belongsTo(pool, repo) &&
+        matchesLabels(job.labels, [...set.labels, 'self-hosted', 'linux'], {
+          implicit: false,
+        })
+    );
+    // ARC appends two generated suffixes. A prefix alone can charge
+    // "ci" for "ci-light" work, even across separate webhook secrets.
+    const owner =
+      typeof job.runner_name === 'string'
+        ? /^(.+)-[a-z0-9]+-runner-[a-z0-9]+$/.exec(job.runner_name)?.[1]
+        : undefined;
+    const match = matches.find(({ set }) => set.name === owner) ?? matches[0];
+    return (
+      Boolean(match) &&
+      record(match.name, repo, job, stages[action], owner === match.set.name)
+    );
+  }
+
+  const gitlabRoutes = Object.entries(config.pools)
+    .flatMap(([name, pool]) =>
+      pool.platform === 'gitlab'
+        ? gitlabPools(pool).map((entry) => ({ name, entry }))
+        : []
+    )
+    .sort((a, b) => (b.entry.priority ?? 0) - (a.entry.priority ?? 0));
+
+  function ingestGitlab(repo, job, authorizedPools) {
+    const stage = {
+      pending: 0,
+      preparing: 1,
+      running: 1,
+      canceling: 1,
+      success: 2,
+      failed: 2,
+      canceled: 2,
+      skipped: 2,
+    }[job.status];
+    if (!Number.isInteger(stage)) {
+      return false;
+    }
+    const allowed = new Set(authorizedPools);
+    const eligible = gitlabRoutes.filter(
+      ({ name, entry }) =>
+        allowed.has(name) &&
+        belongsTo(entry, repo) &&
+        matchesLabels(job.tag_list, entry.labels ?? [entry.label], {
+          implicit: false,
+          caseSensitive: true,
+        })
+    );
+    const owner = eligible.find(
+      ({ entry }) => job.runner?.id === entry.gitlabRunnerId
+    );
+    if (!eligible.length) {
+      return false;
+    }
+    const { name } = owner ?? eligible[0];
+    const ours = Boolean(owner);
+    const elsewhere = stage > 0 && !ours;
+    if (elsewhere && stage < 2 && !job.runner?.id) {
+      return false;
+    }
+    return record(
+      name,
+      repo,
+      {
+        id: job.id,
+        started_at: job.started_at,
+        completed_at: job.finished_at,
+        queued_duration: job.queued_duration,
+        conclusion: job.status,
+      },
+      elsewhere ? 2 : stage,
+      ours,
+      elsewhere
+    );
+  }
+
+  return { ingest, ingestGitlab };
 }
 
 export function ledger(store, config, now = Date.now) {
@@ -266,84 +384,6 @@ export function ledger(store, config, now = Date.now) {
     adjust,
   });
 
-  function ingest(payload, authorizedPools) {
-    const { action, repository, workflow_job: job } = payload;
-    const repo = repository?.full_name;
-    if (
-      !Object.hasOwn(stages, action) ||
-      !repository?.private ||
-      !githubScope.test(repo) ||
-      !repo.includes('/') ||
-      !Array.isArray(job?.labels)
-    ) {
-      return false;
-    }
-    const matches = Object.entries(config.pools).filter(
-      ([, pool]) =>
-        pool.platform === 'github' &&
-        job.labels.includes(pool.label) &&
-        belongsTo(pool, repo)
-    );
-    return (
-      matches.length === 1 &&
-      authorizedPools.has(matches[0][0]) &&
-      record(
-        matches[0][0],
-        repo,
-        job,
-        stages[action],
-        typeof job.runner_name === 'string' &&
-          job.runner_name.startsWith(`${matches[0][1].label}-`)
-      )
-    );
-  }
-
-  function ingestGitlab(repo, job, authorizedPools) {
-    const stage = {
-      pending: 0,
-      preparing: 1,
-      running: 1,
-      canceling: 1,
-      success: 2,
-      failed: 2,
-      canceled: 2,
-      skipped: 2,
-    }[job.status];
-    if (!Number.isInteger(stage)) {
-      return false;
-    }
-    const eligible = [...authorizedPools].filter((name) => {
-      const pool = config.pools[name];
-      return (
-        belongsTo(pool, repo) &&
-        matchesLabels(job.tag_list, pool.labels ?? [pool.label], {
-          implicit: false,
-        })
-      );
-    });
-    if (eligible.length !== 1) {
-      return false;
-    }
-    const [name] = eligible;
-    const ours = job.runner?.id === config.pools[name].gitlabRunnerId;
-    const elsewhere = stage > 0 && !ours;
-    if (elsewhere && stage < 2 && !job.runner?.id) {
-      return false;
-    }
-    return record(
-      name,
-      repo,
-      {
-        id: job.id,
-        started_at: job.started_at,
-        completed_at: job.finished_at,
-      },
-      elsewhere ? 2 : stage,
-      ours,
-      elsewhere
-    );
-  }
-
   function remaining(id, lease) {
     const window = lease?.window && store.get(`activation:${id}`, lease.window);
     return (
@@ -354,8 +394,11 @@ export function ledger(store, config, now = Date.now) {
   return {
     credit,
     adjust,
-    ingest,
-    ingestGitlab,
+    ...webhookRouting(config, record),
+    metrics: () =>
+      Object.fromEntries(
+        Object.keys(config.pools).map((name) => [name, counters(store, name)])
+      ),
     workloads: () => activeWorkloads(store, config.pools, now()),
     remaining,
     saveLease: windows.saveLease,

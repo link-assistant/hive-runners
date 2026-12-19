@@ -103,11 +103,10 @@ function chooseWorker(options, available, placed) {
   return best;
 }
 
-export function selectWorkers({
+export function placement({
   scopes,
   samples,
   leases,
-  jobs,
   now = Date.now(),
   maxAgeMs,
 }) {
@@ -126,22 +125,33 @@ export function selectWorkers({
       rejected[scope.id] = error.message;
     }
   }
-  const selected = [];
   const placed = new Map();
   for (const lease of leases) {
     placed.set(lease.node, (placed.get(lease.node) ?? 0) + 1);
   }
-  for (const job of jobs) {
-    const best = chooseWorker(job.options, available, placed);
+  function place(options) {
+    const best = chooseWorker(options, available, placed);
     if (!best) {
-      continue;
+      return undefined;
     }
-    selected.push({ job: job.id, ...best });
     placed.set(best.node, (placed.get(best.node) ?? 0) + 1);
     for (const [scope, resources] of Object.entries(best.claims)) {
       for (const [resource, request] of Object.entries(resources)) {
         available[scope][resource] -= request;
       }
+    }
+    return best;
+  }
+  return { place, rejected, available };
+}
+
+export function selectWorkers(input) {
+  const { place, rejected, available } = placement(input);
+  const selected = [];
+  for (const job of input.jobs) {
+    const best = place(job.options);
+    if (best) {
+      selected.push({ job: job.id, ...best });
     }
   }
   return { selected, rejected, available };

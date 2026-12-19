@@ -21,7 +21,15 @@ export interface ProviderConfig {
   hardware?: HostHardware;
 }
 
+export interface GitLabRunnerBinding {
+  gitlabRunnerId: number;
+  credentialsEnv: string;
+}
+
 export interface RunnerClassConfig {
+  gitlabRunnerId?: number;
+  credentialsEnv?: string;
+  gitlabRunners?: Record<string, GitLabRunnerBinding>;
   cpuMillis: number;
   memoryMiB: number;
   diskMiB?: number;
@@ -36,7 +44,14 @@ export interface RunnerClassConfig {
 export interface PersistentPoolConfig {
   kind: 'persistent';
   scope: string;
-  platform?: 'github';
+  platform?: 'github' | 'gitlab';
+  gitlabUrl?: string;
+  gitlabRunnerId?: number;
+  gitlabRunners?: Record<string, GitLabRunnerBinding>;
+  credentialsEnv?: string;
+  groupTokenEnv?: string;
+  gitlabCAEnv?: string;
+  runnerImage?: string;
   label?: string;
   labels?: string | string[];
   hostLabel?: boolean;
@@ -74,6 +89,7 @@ export interface K3sConfig {
 }
 
 export interface PoolConfig {
+  gitlabRunners?: Record<string, GitLabRunnerBinding>;
   platform?: 'github' | 'gitlab';
   scope: string;
   gitlabUrl?: string;
@@ -289,6 +305,7 @@ export declare function gitlabClient(
   token: string,
   fetcher?: typeof fetch
 ): {
+  rateLimit(): Promise<{ used: number; total: number }>;
   privateScope(
     scope: string,
     type: GitLabScope
@@ -297,6 +314,10 @@ export declare function gitlabClient(
     scope: string,
     type?: GitLabScope
   ): Promise<Record<string, unknown>[]>;
+  pipeline(scope: string, id: number): Promise<Record<string, unknown>>;
+  listPipelines(scope: string, ref: string): Promise<Record<string, unknown>[]>;
+  pipelineJobs(scope: string, id: number): Promise<Record<string, unknown>[]>;
+  retryJob(scope: string, id: number): Promise<Record<string, unknown>>;
   pendingJobs(scope: string): Promise<Record<string, unknown>[]>;
   deleteRunner(id: number): Promise<null>;
   runner(id: number): Promise<Record<string, unknown>>;
