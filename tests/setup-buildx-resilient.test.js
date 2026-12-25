@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'test-anywhere';
 import { readFileSync, mkdtempSync, writeFileSync, chmodSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { itUnless, sandboxed, noPosixShell } from './helpers/skip.js';
@@ -80,34 +80,32 @@ function runCase({ canonicalOk, mirrorOk }) {
     writeFileSync(file, '');
   }
 
-  let status = 0;
-  let output;
-  try {
-    output = execFileSync('bash', [scriptPath], {
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        PATH: `${bin}:${process.env.PATH}`,
-        BUILDKIT_IMAGE: 'moby/buildkit:buildx-stable-1',
-        REGISTRY_MIRROR: 'mirror.gcr.io',
-        VERBOSE: 'false',
-        PREPULL_ATTEMPTS: '2',
-        PREPULL_DELAY: '1',
-        CANONICAL_OK: canonicalOk ? '1' : '0',
-        MIRROR_OK: mirrorOk ? '1' : '0',
-        DOCKER_CALLS: calls,
-        DOCKER_PULLED: pulled,
-        DOCKER_TAGGED: tagged,
-      },
-    });
-  } catch (error) {
-    status = error.status ?? 1;
-    output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+  // Keep simulated daemon failures inside the fixture, even on success.
+  const result = spawnSync('bash', [scriptPath], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PATH: `${bin}:${process.env.PATH}`,
+      BUILDKIT_IMAGE: 'moby/buildkit:buildx-stable-1',
+      REGISTRY_MIRROR: 'mirror.gcr.io',
+      VERBOSE: 'false',
+      PREPULL_ATTEMPTS: '2',
+      PREPULL_DELAY: '1',
+      CANONICAL_OK: canonicalOk ? '1' : '0',
+      MIRROR_OK: mirrorOk ? '1' : '0',
+      DOCKER_CALLS: calls,
+      DOCKER_PULLED: pulled,
+      DOCKER_TAGGED: tagged,
+    },
+  });
+  if (result.error) {
+    throw result.error;
   }
 
   return {
-    status,
-    output,
+    status: result.status,
+    output: result.stdout,
+    diagnostics: result.stderr,
     calls: readFileSync(calls, 'utf8'),
     pulled: readFileSync(pulled, 'utf8'),
     tagged: readFileSync(tagged, 'utf8'),
@@ -121,6 +119,7 @@ describe('setup-buildx-resilient pre-pull script', () => {
       const result = runCase({ canonicalOk: true, mirrorOk: false });
 
       expect(result.status).toBe(0);
+      expect(result.diagnostics).not.toContain('Error response from daemon');
       expect(result.pulled).toContain('moby/buildkit:buildx-stable-1');
       expect(result.calls).not.toContain('mirror.gcr.io');
       expect(result.tagged.trim()).toBe('');
@@ -136,6 +135,8 @@ describe('setup-buildx-resilient pre-pull script', () => {
       expect(result.pulled).toContain(
         'mirror.gcr.io/moby/buildkit:buildx-stable-1'
       );
+      expect(result.diagnostics).toContain('https://registry-1.docker.io/v2/');
+      expect(result.diagnostics).not.toContain('https://mirror.gcr.io/v2/');
       expect(result.tagged).toContain(
         'tag mirror.gcr.io/moby/buildkit:buildx-stable-1 moby/buildkit:buildx-stable-1'
       );
@@ -151,6 +152,8 @@ describe('setup-buildx-resilient pre-pull script', () => {
       // its own pull, preserving the previous worst-case behaviour.
       expect(result.status).toBe(0);
       expect(result.calls).toContain('mirror.gcr.io');
+      expect(result.diagnostics).toContain('https://registry-1.docker.io/v2/');
+      expect(result.diagnostics).toContain('https://mirror.gcr.io/v2/');
       expect(result.output).toContain('could not pre-pull');
     }
   );
