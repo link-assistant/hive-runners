@@ -39,3 +39,30 @@
 {"run": "51830595234", "line": 13405, "level": "error", "message": "Failing jobs: test"}
 {"run": "51830595234", "line": 13406, "level": "error", "message": "Process completed with exit code 1."}
 {"run": "51831520077", "line": 4393, "level": "notice", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents. Skipping dependency review for this pull request."}
+{"run": "51836172770", "line": 439, "level": "notice", "message": "The Docker image build runs when this pull request is ready for review."}
+{"run": "51836172770", "line": 2304, "level": "error", "message": "   25:44  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2305, "level": "error", "message": "   27:28  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2306, "level": "error", "message": "   28:28  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2307, "level": "error", "message": "   29:23  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2308, "level": "error", "message": "   31:58  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2309, "level": "error", "message": "   57:7   error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2310, "level": "error", "message": "   59:7   error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2311, "level": "error", "message": "   65:45  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2312, "level": "error", "message": "   83:34  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2313, "level": "error", "message": "   90:7   error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2314, "level": "error", "message": "  103:41  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2315, "level": "error", "message": "  105:45  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2316, "level": "warning", "message": "  111:8   warning  Async function 'planCi' has a complexity of 17. Maximum allowed is 15  complexity"}
+{"run": "51836172770", "line": 2317, "level": "error", "message": "  126:34  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2318, "level": "error", "message": "  136:7   error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2319, "level": "error", "message": "  138:35  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2320, "level": "error", "message": "  150:7   error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2323, "level": "warning", "message": "   24:12  warning  Async arrow function has too many lines (154). Maximum allowed is 150  max-lines-per-function"}
+{"run": "51836172770", "line": 2324, "level": "error", "message": "   47:11  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2325, "level": "error", "message": "  117:9   error    Expected { after 'for-of'                                              curly"}
+{"run": "51836172770", "line": 2326, "level": "error", "message": "  185:27  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2327, "level": "error", "message": "  204:59  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2328, "level": "error", "message": "  207:11  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2333, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51836172770", "line": 2608, "level": "error", "message": "Failing jobs: test, lint"}
+{"run": "51836172770", "line": 2609, "level": "error", "message": "Process completed with exit code 1."}

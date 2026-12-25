@@ -19,12 +19,12 @@
       "all": {
         "different": 16,
         "identical": 1,
-        "local only": 780,
+        "local only": 784,
         "template only": 26
       },
       "pipeline": {
         "different": 11,
-        "local only": 96,
+        "local only": 99,
         "template only": 19
       }
     }
@@ -48,15 +48,15 @@
     },
     "revised": {
       "all": {
-        "different": 77,
-        "identical": 493,
-        "local only": 227,
+        "different": 78,
+        "identical": 492,
+        "local only": 231,
         "template only": 10
       },
       "pipeline": {
-        "different": 24,
-        "identical": 78,
-        "local only": 5,
+        "different": 25,
+        "identical": 77,
+        "local only": 8,
         "template only": 3
       }
     }
@@ -81,12 +81,12 @@
       "all": {
         "different": 22,
         "identical": 2,
-        "local only": 773,
+        "local only": 777,
         "template only": 331
       },
       "pipeline": {
         "different": 17,
-        "local only": 90,
+        "local only": 93,
         "template only": 45
       }
     }
