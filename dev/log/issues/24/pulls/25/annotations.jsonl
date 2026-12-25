@@ -38,3 +38,4 @@
 {"run": "51830595234", "line": 13132, "level": "error", "message": "Process completed with exit code 1."}
 {"run": "51830595234", "line": 13405, "level": "error", "message": "Failing jobs: test"}
 {"run": "51830595234", "line": 13406, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51831520077", "line": 4393, "level": "notice", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents. Skipping dependency review for this pull request."}

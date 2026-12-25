@@ -70,3 +70,9 @@ Two Checks and release runs failed the same four tests on Node, Bun and Deno. Th
 | 5113 / 7358 | Link cache actions used v5 while the root cache used a v6.1.0 revision. Pin both restore/save pairs to the same commit and check that exact pin and the main-only write policy. |
 
 The next revision includes these fixes together. Final hosted checks are linked in the PR to avoid changing the revision they verify.
+
+### Second implementation verification
+
+The [seven runs](second-batch.json) at 18:46:50 UTC on 7c721cc passed, including the full Node, Bun and Deno suites. A second pass over plain console diagnostics found a warning outside the Actions annotations. Workflows run 51831520082 line 297 and the two first-batch Workflows runs logged `WARNING: Skipping setuptools as it is not installed.` when creating isolated pipx storage. The same message appears in the pinned JavaScript template (50528201580 line 892).
+
+The runner's pipx tried to uninstall an absent package on fresh Python environments. [pipx #2068](https://github.com/pypa/pipx/issues/2068) and [JS #375](https://github.com/link-foundation/js-ai-driven-development-pipeline-template/issues/375) already document the cause and reproduction. Use a fresh job-local venv as in the ShellCheck job, install the same pinned zizmor directly and keep the token, configuration, thresholds and repository-wide audit. Split the existing 360-second budget between installation and audit. The regression in tests/pipeline-recovery.test.js verifies the isolated executable and propagates exit 13 from the auditor. Verify on the next clean hosted runner by inspecting the complete log as well as annotations.
