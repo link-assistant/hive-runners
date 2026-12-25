@@ -26,9 +26,15 @@ async function verified({ cwd, api, repo, workflow, event, key }) {
     'GET',
     `${prefix}/workflows/${workflow}/runs?event=pull_request&branch=${branch}&per_page=10`
   );
+  // A push and ready_for_review can share a timestamp. The API can list
+  // the earlier draft first even when the ready run has already passed.
+  if (!runs.every((item) => Number.isSafeInteger(item.run_number))) {
+    return false;
+  }
+  const newestFirst = [...runs].sort((a, b) => b.run_number - a.run_number);
   let before = event.before;
   // Walk past consecutive no-op updates, never past a failed or pending run.
-  for (const run of runs) {
+  for (const run of newestFirst) {
     if (run.head_sha !== before) {
       continue;
     }

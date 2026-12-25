@@ -51,6 +51,7 @@ async function withRepository(check) {
       const id = runs.length + 1;
       runs.unshift({
         id,
+        run_number: id,
         event: 'pull_request',
         head_sha: tip,
         path: '.github/workflows/release.yml',
@@ -203,6 +204,37 @@ itUnless(sandboxed)(
         record(cleanup, 'unrelated');
         write(`${session}/metadata.json`, 'new record');
         assert.equal((await plan(cleanup, commit())).skip, false);
+      }
+    );
+  }
+);
+
+itUnless(sandboxed)(
+  'honors the latest workflow run when draft and ready runs arrive out of order',
+  async () => {
+    await withRepository(
+      async ({ write, commit, base, plan, record, runs }) => {
+        write('src.js', 'feature');
+        const code = commit();
+        const draft = await plan(
+          base,
+          code,
+          'synchronize',
+          base,
+          undefined,
+          true
+        );
+        const ready = await plan(base, code, 'ready_for_review');
+        record(code, draft.key);
+        record(code, ready.key);
+        runs.reverse();
+        write('.gitkeep', marker);
+        const tip = commit();
+        assert.equal((await plan(code, tip)).skip, true);
+        record(code, ready.key);
+        runs[0].conclusion = 'failure';
+        runs.reverse();
+        assert.equal((await plan(code, tip)).skip, false);
       }
     );
   }
