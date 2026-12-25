@@ -16,6 +16,8 @@ const workflowNames = [
   'security.yml',
   'workflows.yml',
   'example-app.yml',
+  'local-workers.yml',
+  'javascript-first-example.yml',
 ];
 const gatedWorkflows = Object.fromEntries(
   workflowNames.map((name) => [
@@ -110,12 +112,24 @@ const unacquiredJobs = JSON.stringify({
       conclusion: 'cancelled',
       runner_name: '',
       steps: [],
+      annotations: [
+        {
+          message:
+            'The job was not acquired by Runner of type hosted even after multiple attempts.',
+        },
+      ],
     },
     {
       name: 'test (macos-15, bun)',
       conclusion: 'failure',
       runner_name: null,
       steps: [],
+      annotations: [
+        {
+          message:
+            'The job was not acquired by Runner of type hosted even after multiple attempts.',
+        },
+      ],
     },
   ],
 });
@@ -406,6 +420,8 @@ describe('pipeline status gate in every workflow', () => {
       'security.yml',
       'workflows.yml',
       'example-app.yml',
+      'local-workers.yml',
+      'javascript-first-example.yml',
     ]) {
       const gate = getJobBlock(gatedWorkflows[name], 'pipeline-status');
 
@@ -658,3 +674,24 @@ describe('effective job cancellation policy reader', () => {
     }
   );
 });
+
+itUnless(sandboxed, noPosixShell)(
+  'requires evidence and rejects missing or skipped mandatory jobs',
+  () => {
+    for (const needs of [
+      {},
+      [],
+      null,
+      42,
+      [{ result: 'success' }],
+      { '': { result: 'failure' } },
+    ]) {
+      expect(runGate(needs).status).toBe(1);
+    }
+    const env = { REQUIRED_JOBS: 'lint test' };
+    const lint = { result: 'success' };
+    expect(runGate({ lint }, env).status).toBe(1);
+    expect(runGate({ lint, test: { result: 'skipped' } }, env).status).toBe(1);
+    expect(runGate({ lint, test: lint }, env).status).toBe(0);
+  }
+);

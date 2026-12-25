@@ -1103,6 +1103,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      checks: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -1115,6 +1116,15 @@ jobs:
 
       - name: Fail the run when a required job was cancelled or failed
         env:
+          REQUIRED_JOBS: >-
+            ${{ github.event_name == 'pull_request' && 'detect-changes version-check' || '' }}
+            ${{ github.event_name == 'push' && 'detect-changes release-preflight' || '' }}
+            ${{ needs.detect-changes.outputs.js-changed == 'true' && 'test-compilation' || '' }}
+            ${{ needs.detect-changes.outputs.docs-changed == 'true' && 'validate-docs lint check-file-line-limits' || '' }}
+            ${{ needs.detect-changes.outputs.any-code-changed == 'true' && 'lint test check-file-line-limits' || '' }}
+            ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.detect-changes.outputs.any-code-changed == 'true' && 'changeset-check docker-build' || '' }}
+            ${{ github.event_name == 'push' && needs.detect-changes.outputs.any-code-changed == 'true' && 'release' || '' }}
+            ${{ github.event_name == 'workflow_dispatch' && (inputs.release_mode == 'instant' && 'release-preflight lint test instant-release' || 'lint changeset-pr') || '' }}
           NEEDS_JSON: ${{ toJSON(needs) }}
           CI_EVENT_ACTION: ${{ github.event.action }}
           GH_TOKEN: ${{ github.token }}

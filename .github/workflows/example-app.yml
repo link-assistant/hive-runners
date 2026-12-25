@@ -497,6 +497,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      checks: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -509,6 +510,10 @@ jobs:
 
       - name: Fail the run when a required job was cancelled or failed
         env:
+          REQUIRED_JOBS: >-
+            web-build preview-tools
+            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'pages-check pages-deploy' || '' }}
+            ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && 'desktop-package' || '' }}
           NEEDS_JSON: ${{ toJSON(needs) }}
           CI_EVENT_ACTION: ${{ github.event.action }}
           GH_TOKEN: ${{ github.token }}

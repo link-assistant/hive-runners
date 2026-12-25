@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/**'
       - '**.sh'
+      - '**.py'
       - '.husky/**'
       - 'scripts/check-ci-workflows.mjs'
       - 'scripts/check-status-gate-covers-all-jobs.mjs'
@@ -22,6 +23,7 @@ on:
     paths:
       - '.github/**'
       - '**.sh'
+      - '**.py'
       - '.husky/**'
       - 'scripts/check-ci-workflows.mjs'
       - 'scripts/check-status-gate-covers-all-jobs.mjs'
@@ -88,7 +90,8 @@ jobs:
       - name: Check standalone shell scripts and hooks
         run: |
           python3 -m venv "$RUNNER_TEMP/shellcheck-venv"
-          bash scripts/run-with-budget-warning.sh 120 "ShellCheck install" "$RUNNER_TEMP/shellcheck-venv/bin/pip" install --quiet --disable-pip-version-check shellcheck-py==0.11.0.1
+          bash scripts/run-with-budget-warning.sh 120 "ShellCheck install" "$RUNNER_TEMP/shellcheck-venv/bin/pip" install --quiet --disable-pip-version-check shellcheck-py==0.11.0.1 ruff==0.17.8
+          git ls-files -z '*.py' | xargs -0 -r "$RUNNER_TEMP/shellcheck-venv/bin/ruff" check --select E9,F63,F7,F82
           git ls-files -z '*.sh' '.husky/*' | xargs -0 "$RUNNER_TEMP/shellcheck-venv/bin/shellcheck"
 
   # The terminal status job of release.yml keys branch protection; its
@@ -120,6 +123,8 @@ jobs:
           .github/workflows/security.yml
           .github/workflows/workflows.yml
           .github/workflows/example-app.yml
+          .github/workflows/local-workers.yml
+          .github/workflows/javascript-first-example.yml
 
   zizmor:
     name: zizmor
@@ -271,6 +276,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      checks: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -283,6 +289,8 @@ jobs:
 
       - name: Fail the run when a required job was cancelled or failed
         env:
+          REQUIRED_JOBS: >-
+            actionlint status-gate-coverage zizmor shellcheck artifact-roundtrip
           NEEDS_JSON: ${{ toJSON(needs) }}
           CI_EVENT_ACTION: ${{ github.event.action }}
           GH_TOKEN: ${{ github.token }}

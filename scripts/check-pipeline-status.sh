@@ -35,7 +35,17 @@ run_is_superseded() {
 select_by_result() {
   NEEDS_JSON="${NEEDS_JSON}" WANT_RESULT="$1" node --input-type=module -e '
     const needs = JSON.parse(process.env.NEEDS_JSON);
+    if (!needs || typeof needs !== "object" || Array.isArray(needs) ||
+        !Object.keys(needs).length || Object.keys(needs).some(name => !/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(name))) {
+      console.error("::error::Expected nonempty job results in NEEDS_JSON.");
+      process.exit(1);
+    }
     const want = process.env.WANT_RESULT;
+    if (want !== "cancelled") {
+      for (const name of new Set((process.env.REQUIRED_JOBS || "").split(/\s+/).filter(Boolean))) {
+        if (!Object.hasOwn(needs, name) || needs[name]?.result === "skipped") console.log(name);
+      }
+    }
     const matches = (result) => want === "cancelled"
       ? result === "cancelled"
       : !["success", "skipped", "cancelled"].includes(result);
