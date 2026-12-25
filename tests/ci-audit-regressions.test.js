@@ -23,6 +23,7 @@ const roots = [
 
 // Exclusive upper bounds from the advisories that broke all three audit jobs.
 const vulnerableRanges = {
+  '@actions/glob': ['0.5.0', '0.7.1'],
   'cross-spawn': ['7.0.0', '7.1.0'],
   minimatch: ['7.4.0', '11.0.8'],
   glob: ['13.0.5', '14.0.6'],

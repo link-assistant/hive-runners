@@ -42,3 +42,14 @@ dependency. Remove the extraction adapter and reader pin when the official SDK
 provides a reader without runtime deprecations. Keep the local and hosted
 assertions when updating versions. All three npm locks are audited on every PR
 and on the weekly security schedule.
+
+## Upload discovery
+
+The action uses minimatch directly because GHSA-2gwh-2hvc-7qgh affects
+`@actions/glob` through 0.7.0. The local adapter supports directory inputs,
+absolute paths, multiline patterns, comments, ordered exclusions and recursive
+wildcards. It keeps the common root even when one requested output is absent,
+follows file and directory aliases, skips cycles, dangling links and hidden
+entries, and fails empty uploads. Use trusted workspace paths. Following
+symlinks is required for desktop bundles and can read outside the search root.
+Brace expansion and extended shell globs are disabled as in the previous action.
