@@ -35,7 +35,10 @@ async function main() {
     throw new Error('Invalid artifact mode or evidence policy');
   }
   const pages = core.getInput('pages') === 'true';
-  const search = artifactSearch(input);
+  const search = artifactSearch(input, {
+    followSymbolicLinks: true,
+    omitBrokenSymbolicLinks: true,
+  });
   const evidence = await collectArtifactFiles(
     search,
     input,

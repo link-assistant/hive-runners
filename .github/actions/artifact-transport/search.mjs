@@ -1,6 +1,6 @@
 // Track directory ancestry to preserve desktop symlinks without following cycles.
 import { Minimatch } from 'minimatch';
-import { readdir, realpath, stat } from 'node:fs/promises';
+import { lstat, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -34,12 +34,18 @@ function pattern(line) {
   };
 }
 
-async function visit(item, ancestors, accept) {
+async function visit(item, options, ancestors, accept) {
   let info;
   try {
-    info = await stat(item);
+    info = await (options.followSymbolicLinks ? stat : lstat)(item);
   } catch (error) {
     if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes(error.code)) {
+      if (
+        !options.omitBrokenSymbolicLinks &&
+        (await lstat(item).catch(() => null))?.isSymbolicLink()
+      ) {
+        throw error;
+      }
       return;
     }
     throw error;
@@ -54,14 +60,14 @@ async function visit(item, ancestors, accept) {
     ancestors.add(target);
     for (const name of await readdir(item)) {
       if (!name.startsWith('.')) {
-        await visit(path.join(item, name), ancestors, accept);
+        await visit(path.join(item, name), options, ancestors, accept);
       }
     }
     ancestors.delete(target);
   }
 }
 
-export function artifactSearch(input) {
+export function artifactSearch(input, options) {
   const patterns = input
     .split(/[\r\n]+/)
     .map((line) => line.trim())
@@ -82,7 +88,7 @@ export function artifactSearch(input) {
         ) {
           continue;
         }
-        await visit(root, new Set(), (item) => {
+        await visit(root, options, new Set(), (item) => {
           if (patterns.find((p) => p.matches(item))?.include) {
             files.add(item);
           }

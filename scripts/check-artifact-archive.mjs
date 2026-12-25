@@ -47,10 +47,25 @@ try {
   await symlink('nested/app.apk', join(bundle, 'alias'));
   await symlink('missing', join(bundle, 'broken'));
   await symlink('.', join(bundle, 'cycle'), 'dir');
-  const evidence = (input) =>
-    collectArtifactFiles(artifactSearch(input), input);
+  const evidence = (input, overrides) =>
+    collectArtifactFiles(
+      artifactSearch(input, {
+        followSymbolicLinks: true,
+        omitBrokenSymbolicLinks: true,
+        ...overrides,
+      }),
+      input
+    );
   const apk = join(bundle, 'nested', 'app.apk');
   const alias = join(bundle, 'alias');
+  assert.deepEqual(
+    (await evidence(bundle, { followSymbolicLinks: false })).files,
+    [apk]
+  );
+  await assert.rejects(
+    evidence(join(bundle, 'broken'), { omitBrokenSymbolicLinks: false }),
+    { code: 'ENOENT' }
+  );
   assert.deepEqual(await evidence(bundle), {
     root: bundle,
     files: [alias, apk],

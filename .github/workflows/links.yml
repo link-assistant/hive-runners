@@ -85,7 +85,7 @@ jobs:
 
       - name: Restore link cache
         id: restore-link-cache
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lycheecache
           key: cache-lychee-${{ runner.os }}-${{ steps.link-cache.outputs.day }}-${{ github.sha }}
@@ -135,7 +135,7 @@ jobs:
 
       - name: Save main link cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.restore-link-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .lycheecache
           key: ${{ steps.restore-link-cache.outputs.cache-primary-key }}
