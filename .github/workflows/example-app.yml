@@ -137,7 +137,7 @@ jobs:
   pages-check:
     needs: [scope]
     name: GitHub Pages Prerequisite
-    if: needs.scope.outputs.skip != 'true' && (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scope.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -305,8 +305,9 @@ jobs:
   # using browser-commander + Playwright so README/site images always reflect
   # the current UI. Issue: #62. Implementation: scripts/update-preview-images.mjs.
   preview-tools:
-    needs: [scope]
-    if: needs.scope.outputs.skip != 'true'
+    # Every successful web build, including on draft PRs, exercises the
+    # preview container. A skipped web build skips both preview jobs.
+    needs: [web-build]
     name: Preview container tools
     runs-on: ubuntu-24.04
     container:
