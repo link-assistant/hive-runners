@@ -59,6 +59,7 @@ jobs:
     if: github.event_name != 'workflow_dispatch'
     outputs:
       js-changed: ${{ steps.changes.outputs.js-changed }}
+      files-changed: ${{ steps.changes.outputs.files-changed }}
       docs-changed: ${{ steps.changes.outputs.docs-changed }}
       any-code-changed: ${{ steps.changes.outputs.any-code-changed }}
     steps:
@@ -102,6 +103,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
+          package-manager-cache: false
 
       - name: Check tracked JavaScript syntax
         run: bash scripts/check-mjs-syntax.sh
@@ -188,6 +190,10 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
+          package-manager-cache: false
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies
         run: bash scripts/run-with-budget-warning.sh 210 "Project dependency install" npm ci
@@ -225,6 +231,7 @@ jobs:
       !cancelled() &&
       (
         github.event_name == 'workflow_dispatch' ||
+        needs.detect-changes.outputs.files-changed == 'true' ||
         needs.detect-changes.outputs.docs-changed == 'true' ||
         needs.detect-changes.outputs.any-code-changed == 'true'
       )
@@ -251,9 +258,13 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
+          package-manager-cache: false
 
       - name: Check for secrets
         run: bash scripts/run-with-budget-warning.sh 150 "Secretlint scan" npx --yes -p secretlint@14.0.0 node scripts/check-secrets.mjs
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies
         run: bash scripts/run-with-budget-warning.sh 210 "Project dependency install" npm ci
@@ -353,6 +364,10 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
+          package-manager-cache: false
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies (runtime tests and native fixtures)
         run: bash scripts/run-with-budget-warning.sh 210 "Project dependency install" npm ci
@@ -367,7 +382,7 @@ jobs:
 
       - name: Setup Bun
         if: matrix.runtime == 'bun'
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        uses: ./.github/actions/setup-bun
         with:
           bun-version: '1.x'
 
@@ -399,6 +414,13 @@ jobs:
         if: matrix.runtime == 'deno'
         shell: bash
         run: bash scripts/run-with-budget-warning.sh 100 "Deno test suite" deno test -A --parallel
+
+      - name: Save root downloads once on main
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && matrix.runtime == 'node' && steps.root-cache.outputs.hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.root-cache.outputs.path }}
+          key: ${{ steps.root-cache.outputs.key }}
 
   # === DOCKER IMAGE BUILD CHECK (pull requests) ===
   # Builds the Dockerfile without pushing so a broken image fails the pull
@@ -595,6 +617,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
+          package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
 
       - name: Remove deprecated npm auth config
@@ -607,6 +630,9 @@ jobs:
       # declares the manager. The requirement table lives in the script.
       - name: Check package manager declaration and lockfiles
         run: node scripts/check-package-manager.mjs
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies
         run: bash scripts/run-with-budget-warning.sh 240 "Release dependency install" npm ci
@@ -744,10 +770,14 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
+          package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
 
       - name: Remove deprecated npm auth config
         run: node scripts/sanitize-npm-userconfig.mjs
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies
         run: bash scripts/run-with-budget-warning.sh 240 "Release dependency install" npm ci
@@ -1026,6 +1056,10 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
+          package-manager-cache: false
+
+      - uses: ./.github/actions/root-cache
+        id: root-cache
 
       - name: Install dependencies
         run: bash scripts/run-with-budget-warning.sh 210 "Project dependency install" npm ci
@@ -1113,12 +1147,14 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
+          package-manager-cache: false
 
       - name: Fail the run when a required job was cancelled or failed
         env:
           REQUIRED_JOBS: >-
             ${{ github.event_name == 'pull_request' && 'detect-changes version-check' || '' }}
             ${{ github.event_name == 'push' && 'detect-changes release-preflight' || '' }}
+            ${{ needs.detect-changes.outputs.files-changed == 'true' && 'lint' || '' }}
             ${{ needs.detect-changes.outputs.js-changed == 'true' && 'test-compilation' || '' }}
             ${{ needs.detect-changes.outputs.docs-changed == 'true' && 'validate-docs lint check-file-line-limits' || '' }}
             ${{ needs.detect-changes.outputs.any-code-changed == 'true' && 'lint test check-file-line-limits' || '' }}

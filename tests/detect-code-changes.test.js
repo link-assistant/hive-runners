@@ -174,6 +174,7 @@ describe('detect-code-changes CLI', () => {
           expect(result.status).toBe(0);
           expect(outputs).toContain('js-changed=false\n');
           expect(outputs).toContain('docs-changed=false\n');
+          expect(outputs).toContain('files-changed=true\n');
           expect(outputs).toContain('any-code-changed=false\n');
           expect(outputs).not.toContain('mjs-changed=');
           expect(outputs).not.toContain('package-changed=');

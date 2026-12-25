@@ -25,7 +25,7 @@
 // - docs/ folder (documentation)
 //
 // Outputs (written to GITHUB_OUTPUT):
-//   js-changed, docs-changed, any-code-changed
+//   files-changed, js-changed, docs-changed, any-code-changed
 
 import { execFileSync } from 'child_process';
 import { appendFileSync } from 'fs';
@@ -171,6 +171,9 @@ async function detectChanges() {
 
   const changedFiles = await getChangedFiles();
 
+  // Secret scanning includes evidence, experiments and examples, even when
+  // those paths are exempt from changesets and release.
+  setOutput('files-changed', changedFiles.length > 0);
   console.log('Changed files:');
   if (changedFiles.length === 0) {
     console.log('  (none)');
