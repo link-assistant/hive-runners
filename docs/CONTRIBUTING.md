@@ -339,3 +339,32 @@ SHA-256 digests in `links.yml`. Cross-check release checksum files against the
 GitHub asset digests before committing; the installer requires agreement among
 the committed pin, downloaded archive and published checksum. The optional
 `LYCHEE_DOWNLOAD_BASE_URL` mirror does not bypass the committed digest.
+
+### CI evidence and maintainer settings
+
+The status jobs require results from the jobs selected for that event.
+When adding a job, list it in the terminal gate's `needs` and include it in
+`REQUIRED_JOBS` when it must run. An independent checkout or delivery failure
+prevents automatic retry even when GitHub could not allocate another runner.
+
+Security checks JavaScript, Actions and Python. Preserve the entire
+`codeql-results` directory when investigating a failure. The gate checks SARIF
+and the interpreter logs. On trusted runs it also verifies the uploaded analysis
+against the tested SHA. The workflow lint job runs Ruff on tracked Python files.
+
+If GitHub denies dependency comparison, check the repository's dependency
+graph setting and the workflow token's contents read permission. A generic
+403 cannot distinguish those causes. Pull requests retain npm audits and
+report the skipped review. Inconclusive transport failures after retry and
+malformed comparisons fail CI. Set `DEPENDENCY_GRAPH_DEBUG=1` for classifications.
+
+Only a push to main attempts Pages deployment. Set the repository's Pages
+source to GitHub Actions and grant the check `pages: read`. Use
+`PAGES_VERBOSE=1` for retry diagnostics. For npm, register this repository
+and `release.yml` as the package's trusted publisher with no environment and
+enable **npm publish** under **Allowed actions**. A successful exchange alone
+cannot prove that direct publishing is enabled. `PREFLIGHT_VERBOSE=1` records
+HTTP statuses without printing credentials. Both publishing paths audit all
+three locks again, enforcing the scheduled audit thresholds on the exact
+release revision. The live delivery evidence requirements remain in
+[the delivery ledger](../dev/log/issues/22/pulls/23/delivery.md).

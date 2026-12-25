@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'test-anywhere';
@@ -16,9 +22,13 @@ const report = (results = []) => ({
     },
   ],
 });
-function check(reports) {
+function check(reports, log = '[INFO] 0 errors') {
   const root = mkdtempSync(join(tmpdir(), 'sarif-gate-'));
   try {
+    mkdirSync(join(root, 'interpreter'));
+    if (log !== null) {
+      writeFileSync(join(root, 'interpreter', 'interpret.log'), log);
+    }
     for (const [index, data] of reports.entries()) {
       writeFileSync(
         join(root, `${index}.sarif`),
@@ -215,3 +225,22 @@ for (const field of ['message', 'ruleId', 'level', 'diagnostic']) {
     assert.match(result.stderr, /spoof/);
   });
 }
+
+itUnless(sandboxed)(
+  'detects interpreter failures even with clean SARIF',
+  () => {
+    for (const log of [
+      null,
+      '',
+      '[worker] [ERROR] export failed',
+      'SEVERE issue',
+      'While processing path-problem rule actions/example, got end node that does not appear in graph: Step.',
+    ]) {
+      assert.equal(check([report()], log).status, 1);
+    }
+    assert.equal(
+      check([report()], '[INFO] No ERROR diagnostics found').status,
+      0
+    );
+  }
+);

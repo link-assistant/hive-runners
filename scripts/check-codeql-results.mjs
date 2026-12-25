@@ -120,6 +120,34 @@ function checkReport(file) {
   });
 }
 
+function checkInterpreter(directory, failures) {
+  const logs = join(directory, 'interpreter');
+  try {
+    const evidenceFiles = readdirSync(logs).filter((name) =>
+      name.endsWith('.log')
+    );
+    if (!evidenceFiles.length) {
+      failures.push('Missing CodeQL interpreter logs');
+    }
+    for (const name of evidenceFiles) {
+      const content = readFileSync(join(logs, name), 'utf8');
+      if (
+        !content.trim() ||
+        /^\s*(?:\d{4}-\d\d-\d\dT\S+\s+)?(?:\[[^\]\r\n]+\]\s*)*\[?(?:ERROR|FATAL|SEVERE)\b/im.test(
+          content
+        ) ||
+        /While processing path-problem rule .*got .* node that does not appear in graph:/.test(
+          content
+        )
+      ) {
+        failures.push(`Empty or failed CodeQL interpreter log: ${name}`);
+      }
+    }
+  } catch (error) {
+    failures.push(error.message);
+  }
+}
+
 export function checkCodeqlResults(directory, log = console.error) {
   const files = reportsIn(directory);
   if (!files.length) {
@@ -133,6 +161,7 @@ export function checkCodeqlResults(directory, log = console.error) {
       failures.push(`${file}: ${error.message}`);
     }
   }
+  checkInterpreter(directory, failures);
   for (const failure of failures) {
     log(quote(failure));
   }

@@ -75,3 +75,15 @@ it('has a single main-only writer for the shared npm download cache', () => {
     release.lint.steps.some((step) => step.run?.includes('check-secrets.mjs'))
   );
 });
+
+it('covers Python and requires CodeQL interpretation evidence on each leg', () => {
+  const { codeql } = jobs('security');
+  assert.deepEqual(codeql.strategy.matrix.include, [{ language: 'python' }]);
+  const init = codeql.steps.find((s) => s.uses?.includes('codeql-action/init'));
+  assert.equal(init.with['trap-caching'], false);
+  const analyze = codeql.steps.find((s) => s.id === 'analyze');
+  assert.match(
+    analyze.env.CODEQL_ACTION_EXTRA_OPTIONS,
+    /codeql-results\/interpreter/
+  );
+});
