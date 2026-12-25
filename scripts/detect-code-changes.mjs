@@ -30,6 +30,8 @@
 import { execFileSync } from 'child_process';
 import { appendFileSync } from 'fs';
 
+import { changes } from './ci-inputs.mjs';
+import { printUntrusted } from './github-actions-log.mjs';
 import { getJsRoot, parseJsRootConfig } from './js-paths.mjs';
 
 const ignoredPathPrefixes = [
@@ -132,23 +134,15 @@ function getChangedFiles() {
 
   if (base) {
     console.log(`Comparing ${base} to HEAD`);
-    return execGit([
-      'diff',
-      '--no-renames',
-      '--name-only',
-      '-z',
-      base,
-      'HEAD',
-      '--',
-    ])
-      .split('\0')
-      .filter(Boolean);
+    const { paths, inputs } = changes('.', base, 'HEAD');
+    return { paths, relevant: inputs.map(([, path]) => path) };
   }
 
   console.log('Comparison base unavailable, checking all tracked files');
-  return execGit(['ls-tree', '--name-only', '-r', '-z', 'HEAD'])
+  const paths = execGit(['ls-tree', '--name-only', '-r', '-z', 'HEAD'])
     .split('\0')
     .filter(Boolean);
+  return { paths, relevant: paths };
 }
 
 /**
@@ -159,17 +153,13 @@ function getChangedFiles() {
  * @returns {boolean}
  */
 function isExcludedFromCodeChanges(filePath) {
-  if (filePath.endsWith('.md') || filePath.endsWith('/.gitkeep')) {
-    return true;
-  }
-
-  return filePath.startsWith('docs/') || filePath === '.gitkeep';
+  return filePath.endsWith('.md') || filePath.startsWith('docs/');
 }
 
-async function detectChanges() {
+function detectChanges() {
   console.log('Detecting file changes for CI/CD...\n');
 
-  const changedFiles = await getChangedFiles();
+  const { paths: changedFiles, relevant } = getChangedFiles();
 
   // Secret scanning includes evidence, experiments and examples, even when
   // those paths are exempt from changesets and release.
@@ -178,14 +168,11 @@ async function detectChanges() {
   if (changedFiles.length === 0) {
     console.log('  (none)');
   } else {
-    changedFiles.forEach((file) => console.log(`  ${file}`));
+    printUntrusted(changedFiles.map((file) => `  ${file}`).join('\n'));
   }
   console.log('');
 
-  const packageChangedFiles = toPackagePaths(
-    changedFiles,
-    getPackagePathPrefix()
-  );
+  const packageChangedFiles = toPackagePaths(relevant, getPackagePathPrefix());
 
   const relevantChangedFiles = packageChangedFiles.filter(
     (file) => !ignoredPathPrefixes.some((prefix) => file.startsWith(prefix))
@@ -209,7 +196,7 @@ async function detectChanges() {
   if (codeChangedFiles.length === 0) {
     console.log('  (none)');
   } else {
-    codeChangedFiles.forEach((file) => console.log(`  ${file}`));
+    printUntrusted(codeChangedFiles.map((file) => `  ${file}`).join('\n'));
   }
   console.log('');
 
@@ -220,7 +207,9 @@ async function detectChanges() {
 }
 
 // Run the detection
-detectChanges().catch((error) => {
+try {
+  detectChanges();
+} catch (error) {
   console.error(error?.message ?? error);
-  process.exit(1);
-});
+  process.exitCode = 1;
+}

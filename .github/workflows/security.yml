@@ -114,7 +114,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || needs.scope.outputs.compare-base || github.event.before || github.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           REQUIRE_GRAPH: ${{ github.event_name != 'pull_request' && '1' || '0' }}
           DEPENDENCY_GRAPH_STRICT: '1'

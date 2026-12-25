@@ -4,6 +4,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - 'scripts/plan-ci.mjs'
+      - 'scripts/ci-inputs.mjs'
+      - 'scripts/github-api.mjs'
+      - '.github/workflows/ci-scope.yml'
       - '.github/workflows/local-workers.yml'
       - 'src/arc.js'
       - 'src/gitlab.js'
@@ -17,6 +21,10 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/plan-ci.mjs'
+      - 'scripts/ci-inputs.mjs'
+      - 'scripts/github-api.mjs'
+      - '.github/workflows/ci-scope.yml'
       - '.github/workflows/local-workers.yml'
       - 'src/arc.js'
       - 'src/gitlab.js'

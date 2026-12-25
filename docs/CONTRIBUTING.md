@@ -195,6 +195,23 @@ All PRs must pass:
 - [ ] Tests on Ubuntu with Node.js, Bun, and Deno
 - [ ] Tests on all runtimes (Node.js, Bun, Deno)
 
+### When CI skips repeated work
+
+GitHub evaluates PR path filters against the entire PR. A planning job may
+still appear after a push that only adds or removes a generated placeholder
+or writes a session log. The planner recognizes empty or generator-written
+`.gitkeep` files and regular `metadata.json`, `solve.log` and `*.jsonl`
+records under `dev/log/issues/<n>/pulls/<n>/sessions/<id>/`. Executable files,
+symlinks, other evidence and arbitrary placeholder contents remain in scope.
+
+If a PR also contains substantive changes, a metadata-only synchronization
+can skip a workflow only after its successful Pipeline Status recorded the
+same PR, draft state, base revision and merged file changes. Marking that PR
+ready reruns verification. On main, the planner can widen a push comparison
+to an earlier successful first-parent revision, so a failed run remains in
+scope. Missing evidence keeps normal checks enabled. Set `CI_SCRIPTS_DEBUG=1`
+to trace unavailable comparisons.
+
 ### Fresh Merge Simulation
 
 The CI workflow automatically:

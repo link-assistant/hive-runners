@@ -90,7 +90,7 @@ function createChangeFixture(filePath, eventName, options = {}) {
   const content = filePath.endsWith('.toml')
     ? '# Fixture change\n'
     : 'export const ignored = true;\n';
-  writeFileSync(path.join(root, filePath), content);
+  writeFileSync(path.join(root, filePath), options.content ?? content);
   commit(root, 'Add excluded file');
 
   if (eventName === 'pull_request') {
@@ -310,8 +310,42 @@ describe('detect-code-changes file types', () => {
     }
   }
 
-  itUnless(sandboxed)('does not count a .gitkeep placeholder as code', () => {
+  itUnless(sandboxed)(
+    'prints unusual paths as data in both change lists',
+    () => {
+      const root = createChangeFixture('src/line\nbreak.js', 'push');
+      try {
+        const { result, outputs } = runDetectCodeChanges(root, 'push', {
+          GITHUB_ACTIONS: 'true',
+        });
+        expect(result.status).toBe(0);
+        expect(outputs).toContain('js-changed=true\n');
+        expect(
+          result.stdout.match(
+            /::stop-commands::[a-f0-9]+\n {2}src\/line\nbreak.js/g
+          )?.length
+        ).toBe(2);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    }
+  );
+
+  itUnless(sandboxed)('counts a .gitkeep carrying source as code', () => {
     const root = createChangeFixture('assets/.gitkeep', 'push');
+    try {
+      const { outputs, result } = runDetectCodeChanges(root, 'push');
+      expect(result.status).toBe(0);
+      expect(outputs).toContain('any-code-changed=true\n');
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
+  itUnless(sandboxed)('does not count a .gitkeep placeholder as code', () => {
+    const root = createChangeFixture('assets/.gitkeep', 'push', {
+      content: '',
+    });
 
     try {
       const { outputs, result } = runDetectCodeChanges(root, 'push');

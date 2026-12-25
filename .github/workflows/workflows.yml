@@ -5,6 +5,8 @@ on:
     branches:
       - main
     paths:
+      - 'scripts/plan-ci.mjs'
+      - 'scripts/ci-inputs.mjs'
       - '.github/**'
       - '**.sh'
       - '**.py'
@@ -21,6 +23,8 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - 'scripts/plan-ci.mjs'
+      - 'scripts/ci-inputs.mjs'
       - '.github/**'
       - '**.sh'
       - '**.py'

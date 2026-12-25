@@ -1,68 +1,17 @@
 // GitHub matches pull_request paths against the cumulative PR. Suppress repeat
 // work only for inert updates to a merge result we can prove already passed.
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { changes, git } from './ci-inputs.mjs';
 import { githubApi } from './github-api.mjs';
 
-const marker =
-  /^# \.gitkeep file auto-generated at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z for PR creation at branch [\w./-]+ for issue https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+\n?$/;
-const session =
-  /^dev\/log\/issues\/\d+\/pulls\/\d+\/sessions\/[\w.-]+\/(?:metadata\.json|solve\.log|[\w.-]+\.jsonl)$/;
 const sha = /^[a-f0-9]{40}$/;
 
-function git(cwd, ...args) {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-}
-
-function inert(cwd, path, modes, blobs) {
-  const placeholder = path === '.gitkeep' || path.endsWith('/.gitkeep');
-  if (!placeholder && !session.test(path)) return false;
-  return modes.every((mode, index) => {
-    if (mode === '000000') return true;
-    if (mode !== '100644') return false;
-    if (!placeholder) return true;
-    const blob = blobs[index];
-    if (Number(git(cwd, 'cat-file', '-s', blob)) > 1024) return false;
-    const content = git(cwd, 'cat-file', 'blob', blob);
-    return content === '' || marker.test(content);
-  });
-}
-
-function changes(cwd, from, to) {
-  const raw = git(
-    cwd,
-    'diff',
-    '--no-renames',
-    '--raw',
-    '--no-abbrev',
-    '-z',
-    from,
-    to,
-    '--'
-  );
-  const fields = raw.split('\0');
-  const inputs = [];
-  for (let i = 0; i < fields.length - 1; i += 2) {
-    const header = fields[i];
-    const path = fields[i + 1];
-    const match =
-      /^:(\d{6}) (\d{6}) ([a-f0-9]{40}) ([a-f0-9]{40}) [ADMT]$/.exec(header);
-    if (!match || !path || path.includes('\uFFFD'))
-      throw new Error('Unknown Git record');
-    if (!inert(cwd, path, match.slice(1, 3), match.slice(3)))
-      inputs.push([header, path]);
-  }
-  return { empty: !raw, inputs };
-}
-
 function onlyMetadata(cwd, before, head) {
-  if (!sha.test(before) || !sha.test(head)) return false;
+  if (!sha.test(before) || !sha.test(head)) {
+    return false;
+  }
   git(cwd, 'merge-base', '--is-ancestor', before, head);
   const delta = changes(cwd, before, head);
   return !delta.empty && !delta.inputs.length;
@@ -80,14 +29,17 @@ async function verified({ cwd, api, repo, workflow, event, key }) {
   let before = event.before;
   // Walk past consecutive no-op updates, never past a failed or pending run.
   for (const run of runs) {
-    if (run.head_sha !== before) continue;
+    if (run.head_sha !== before) {
+      continue;
+    }
     if (
       run.conclusion !== 'success' ||
       run.event !== 'pull_request' ||
       run.path !== `.github/workflows/${workflow}` ||
       !Number.isSafeInteger(run.id)
-    )
+    ) {
       return false;
+    }
     const { jobs } = await api(
       'GET',
       `${prefix}/runs/${run.id}/jobs?per_page=100`
@@ -100,12 +52,88 @@ async function verified({ cwd, api, repo, workflow, event, key }) {
           step.conclusion === 'success'
       );
     }
-    if (gate?.conclusion !== 'skipped') return false;
+    if (gate?.conclusion !== 'skipped') {
+      return false;
+    }
     const parent = git(cwd, 'rev-parse', `${before}^1`).trim();
-    if (!onlyMetadata(cwd, parent, before)) return false;
+    if (!onlyMetadata(cwd, parent, before)) {
+      return false;
+    }
     before = parent;
   }
   return false;
+}
+
+// A metadata push must not turn a red main green. Only widen the event
+// range to an earlier successful push. Never use a newer or unrelated run.
+async function planPush({ cwd, api, repo, workflow, event }, head, run) {
+  const before = event.before;
+  if (
+    !sha.test(before) ||
+    event.after !== head ||
+    !event.ref.startsWith('refs/heads/')
+  ) {
+    return run;
+  }
+  git(cwd, 'merge-base', '--is-ancestor', before, head);
+  const branch = encodeURIComponent(event.ref.slice('refs/heads/'.length));
+  const { workflow_runs: runs } = await api(
+    'GET',
+    `/repos/${repo}/actions/workflows/${workflow}/runs?event=push&branch=${branch}&status=success&per_page=100`
+  );
+  const green = new Set(
+    runs
+      .filter(
+        (item) =>
+          item.event === 'push' &&
+          item.conclusion === 'success' &&
+          item.path === `.github/workflows/${workflow}`
+      )
+      .map((item) => item.head_sha)
+  );
+  if (green.has(before)) {
+    return { ...run, skip: onlyMetadata(cwd, before, head) };
+  }
+  const ancestors = git(
+    cwd,
+    'rev-list',
+    '--first-parent',
+    '--max-count=1000',
+    before
+  )
+    .trim()
+    .split('\n');
+  return {
+    ...run,
+    compareBase: ancestors.find((id) => green.has(id)) ?? before,
+  };
+}
+
+async function planPullRequest({ cwd, event, api, repo, workflow }, head, run) {
+  const pr = event.pull_request;
+  const base = pr.base.sha;
+  const tip = pr.head.sha;
+  if (
+    !sha.test(base) ||
+    !sha.test(tip) ||
+    git(cwd, 'rev-list', '--parents', '-1', head).trim() !==
+      `${head} ${base} ${tip}`
+  ) {
+    return run;
+  }
+  const { empty, inputs } = changes(cwd, base, head);
+  if (!inputs.length && (!empty || onlyMetadata(cwd, event.before, tip))) {
+    return { ...run, skip: true };
+  }
+  const key = createHash('sha256')
+    .update(JSON.stringify([event.number, pr.draft, base, inputs]))
+    .digest('hex');
+  const skip =
+    event.action === 'synchronize' &&
+    event.after === tip &&
+    onlyMetadata(cwd, event.before, tip) &&
+    (await verified({ cwd, api, repo, workflow, event, key }));
+  return { ...run, skip, key };
 }
 
 export async function planCi({
@@ -117,41 +145,29 @@ export async function planCi({
   repo,
   debug = false,
 }) {
-  const run = { skip: false, key: '' };
+  const run = {
+    skip: false,
+    key: '',
+    compareBase: name === 'push' && sha.test(event.before) ? event.before : '',
+  };
+  const context = { cwd, event, workflow, api, repo };
   try {
     const head = git(cwd, 'rev-parse', 'HEAD').trim();
-    if (name === 'push' && event.after === head) {
-      return { ...run, skip: onlyMetadata(cwd, event.before, head) };
+    if (name === 'push') {
+      return await planPush(context, head, run);
     }
-    if (name !== 'pull_request') return run;
-    const pr = event.pull_request;
-    const base = pr.base.sha;
-    const tip = pr.head.sha;
-    if (
-      !sha.test(base) ||
-      !sha.test(tip) ||
-      git(cwd, 'rev-list', '--parents', '-1', head).trim() !==
-        `${head} ${base} ${tip}`
-    )
-      return run;
-    const { empty, inputs } = changes(cwd, base, head);
-    if (!empty && !inputs.length) return { ...run, skip: true };
-    const key = createHash('sha256')
-      .update(JSON.stringify([event.number, pr.draft, base, inputs]))
-      .digest('hex');
-    const skip =
-      event.action === 'synchronize' &&
-      event.after === tip &&
-      onlyMetadata(cwd, event.before, tip) &&
-      (await verified({ cwd, api, repo, workflow, event, key }));
-    return { skip, key };
+    if (name === 'pull_request') {
+      return await planPullRequest(context, head, run);
+    }
+    return run;
   } catch (error) {
-    if (debug)
+    if (debug) {
       console.log(
         'CI comparison unavailable',
         error.name,
         error.status ?? error.code
       );
+    }
     return run;
   }
 }
@@ -174,5 +190,8 @@ if (
       ? 'Only placeholders or session records changed. No checks needed.'
       : 'Running normal workflow selection.'
   );
-  appendFileSync(env.GITHUB_OUTPUT, `skip=${plan.skip}\nkey=${plan.key}\n`);
+  appendFileSync(
+    env.GITHUB_OUTPUT,
+    `skip=${plan.skip}\nkey=${plan.key}\ncompare-base=${plan.compareBase}\n`
+  );
 }

@@ -100,7 +100,7 @@ describe('security workflow', () => {
       "REQUIRE_GRAPH: ${{ github.event_name != 'pull_request' && '1' || '0' }}"
     );
     expect(graph).toContain(
-      'BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}'
+      'BASE_SHA: ${{ github.event.pull_request.base.sha || needs.scope.outputs.compare-base || github.event.before || github.sha }}'
     );
     expect(getJobBlock('pipeline-status')).toContain(
       '      - dependency-graph'

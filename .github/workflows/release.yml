@@ -63,6 +63,7 @@ jobs:
     outputs:
       skip: ${{ steps.plan.outputs.skip }}
       key: ${{ steps.plan.outputs.key }}
+      compare-base: ${{ steps.plan.outputs.compare-base }}
       js-changed: ${{ steps.changes.outputs.js-changed }}
       files-changed: ${{ steps.changes.outputs.files-changed }}
       docs-changed: ${{ steps.changes.outputs.docs-changed }}
@@ -84,7 +85,7 @@ jobs:
         if: steps.plan.outputs.skip != 'true'
         id: changes
         env:
-          GITHUB_BEFORE_SHA: ${{ github.event.before }}
+          GITHUB_BEFORE_SHA: ${{ steps.plan.outputs.compare-base || github.event.before }}
         run: node scripts/detect-code-changes.mjs
 
       - name: Explain deferred draft checks
