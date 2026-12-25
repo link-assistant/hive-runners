@@ -16,3 +16,25 @@
 {"run": "50826656260", "line": 5596, "level": "error", "message": "Process completed with exit code 1."}
 {"run": "51827512083", "line": 166, "level": "notice", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents. Skipping dependency review for this pull request."}
 {"run": "51827512083", "line": 5328, "level": "warning", "message": "GHSA-2gwh-2hvc-7qgh [moderate] @actions/glob globEscape is vulnerable to inefficient regular expression complexity in @actions/glob@>=0.5.0 <=0.7.0; no non-breaking fix available; accepted, this job fails at high. https://github.com/advisories/GHSA-2gwh-2hvc-7qgh"}
+{"run": "51830594828", "line": 166, "level": "notice", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents. Skipping dependency review for this pull request."}
+{"run": "51830594922", "line": 226, "level": "notice", "message": "Linux desktop packaging runs when this pull request is ready for review."}
+{"run": "51830595015", "line": 568, "level": "notice", "message": "The Docker image build runs when this pull request is ready for review."}
+{"run": "51830595015", "line": 3583, "level": "error", "message": ""}
+{"run": "51830595015", "line": 3600, "level": "error", "message": ""}
+{"run": "51830595015", "line": 3999, "level": "error", "message": "\"import * as core from '@actions/core';\\n\" +"}
+{"run": "51830595015", "line": 5110, "level": "error", "message": ""}
+{"run": "51830595015", "line": 5776, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595015", "line": 8360, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595015", "line": 10883, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595015", "line": 11156, "level": "error", "message": "Failing jobs: test"}
+{"run": "51830595015", "line": 11157, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595161", "line": 166, "level": "notice", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents. Skipping dependency review for this pull request."}
+{"run": "51830595234", "line": 5828, "level": "error", "message": ""}
+{"run": "51830595234", "line": 5845, "level": "error", "message": ""}
+{"run": "51830595234", "line": 6244, "level": "error", "message": "\"import * as core from '@actions/core';\\n\" +"}
+{"run": "51830595234", "line": 7355, "level": "error", "message": ""}
+{"run": "51830595234", "line": 8021, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595234", "line": 10609, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595234", "line": 13132, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595234", "line": 13405, "level": "error", "message": "Failing jobs: test"}
+{"run": "51830595234", "line": 13406, "level": "error", "message": "Process completed with exit code 1."}

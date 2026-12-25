@@ -43,7 +43,7 @@ From the repository root run `python3 experiments/issue24-compare.py JS_CHECKOUT
 
 | Template snapshot | All files identical / different / template only / local only after changes | .github and scripts in the same order |
 | --- | --- | --- |
-| [JavaScript](https://github.com/link-foundation/js-ai-driven-development-pipeline-template/tree/72a3856ce59b7c71ffcc7a791da47fc5e707deaa) | 491 / 79 / 10 / 227 | 78 / 24 / 3 / 5 |
+| [JavaScript](https://github.com/link-foundation/js-ai-driven-development-pipeline-template/tree/72a3856ce59b7c71ffcc7a791da47fc5e707deaa) | 493 / 77 / 10 / 227 | 78 / 24 / 3 / 5 |
 | [Python](https://github.com/link-foundation/python-ai-driven-development-pipeline-template/tree/d22a817e26884b15314a2244057d44caa358c09f) | 2 / 22 / 331 / 773 | 0 / 17 / 45 / 90 |
 | [Go](https://github.com/link-foundation/go-ai-driven-development-pipeline-template/tree/2f3d80425b8dd850b84f365db2bf5c8fd629742d) | 1 / 16 / 26 / 780 | 0 / 11 / 19 / 96 |
 
@@ -56,3 +56,17 @@ From the repository root run `python3 experiments/issue24-compare.py JS_CHECKOUT
 The report JSON files record [JavaScript #385](https://github.com/link-foundation/js-ai-driven-development-pipeline-template/issues/385), [Python #222](https://github.com/link-foundation/python-ai-driven-development-pipeline-template/issues/222) and [Go #36](https://github.com/link-foundation/go-ai-driven-development-pipeline-template/issues/36). The first two accepted a misspelled preflight mode. The third could hide an independent gate failure during retry classification. The reports include reproductions, workarounds and suggested fixes.
 
 See the recent issue snapshots and existing-reports.jsonl.gz for previous reports. These include JS #379 (glob), #384 (empty needs), #372 (graph), #328 (audit), #323 (publisher), #378 (runner), #381 (links), #383 (CodeQL), Python #221, #210 and #220, and Go #23. Avoid duplicate reports. JS #377 concerns a different possible Pages 404. No service bug is established by the local access denials.
+
+### First implementation verification
+
+At 18:39:13 UTC on December 25, synchronization and ready-for-review produced [14 runs](first-batch.json) for fe8cfd9. The corresponding logs are included here. Both Security runs verified all three hosted analyses. The previous advisory disappeared. Dependency comparison remained unavailable (51830594828 line 166). The other five workflow pairs outside Checks and release also succeeded.
+
+Two Checks and release runs failed the same four tests on Node, Bun and Deno. The status gates propagated the failures (51830595015 line 11156 and 51830595234 line 13405). Reproduce on fe8cfd9 with `node --test tests/{action-versions,artifact-transport,release-notes-integration}.test.js`. The initial focused suite missed these integration contracts.
+
+| Lines in 51830595015 / 51830595234 | Cause and correction |
+| --- | --- |
+| 3587, 3604 / 5832, 5849 | Two release formatter cases failed because the offline command-stream stub returned child_process status without the library's code field. Return both and keep checking the exact JSON and Markdown output. |
+| 4073 / 6318 | Artifact discovery followed valid links and skipped broken ones implicitly. Restore explicit options at the call site and exercise both settings in the archive smoke test. |
+| 5113 / 7358 | Link cache actions used v5 while the root cache used a v6.1.0 revision. Pin both restore/save pairs to the same commit and check that exact pin and the main-only write policy. |
+
+The next revision includes these fixes together. Final hosted checks are linked in the PR to avoid changing the revision they verify.

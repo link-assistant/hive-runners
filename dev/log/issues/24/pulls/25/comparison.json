@@ -48,8 +48,8 @@
     },
     "revised": {
       "all": {
-        "different": 79,
-        "identical": 491,
+        "different": 77,
+        "identical": 493,
         "local only": 227,
         "template only": 10
       },
