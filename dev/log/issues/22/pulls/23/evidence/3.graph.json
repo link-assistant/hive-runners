@@ -1,0 +1,7 @@
+{
+  "key": "3.graph",
+  "revision": "5dcee2fb13cfadde8211e150b9fbf656da54350f",
+  "run": "https://github.com/link-assistant/hive-runners/actions/runs/51836172808/job/160256471164",
+  "result": "success",
+  "observed": "Prerequisite job 160256269022 confirmed dependency graph access. Dependency Review compared the PR against main, reported minimatch replacing @actions/glob, and found no high or critical vulnerabilities and no denied packages."
+}
