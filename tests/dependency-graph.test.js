@@ -6,15 +6,16 @@ import { tmpdir } from 'node:os';
 import { itUnless, sandboxed, noPosixShell } from './helpers/skip.js';
 
 const itShell = itUnless(sandboxed, noPosixShell);
-function probe(answer, mode = '', recovery = false) {
+function probe(answer, mode = '', recovery = false, strict = false) {
   const dir = mkdtempSync(join(tmpdir(), 'dependency-graph-'));
   try {
     writeFileSync(
       join(dir, 'gh'),
       `#!/usr/bin/env bash
 printf 'call\\n' >> "$CALLS"
-if [[ "$RECOVERY" == 1 && -s "$CALLS" && $(wc -l < "$CALLS") -gt 1 ]]; then exit 0; fi
-if [[ "$ANSWER" == enabled ]]; then exit 0; fi
+if [[ "$RECOVERY" == 1 && -s "$CALLS" && $(wc -l < "$CALLS") -gt 1 ]]; then echo "[]"; exit 0; fi
+if [[ "$ANSWER" == enabled ]]; then echo "[]"; exit 0; fi
+if [[ "$ANSWER" == ok:* ]]; then echo "\${ANSWER#ok:}"; exit 0; fi
 printf '%s\\n' "$ANSWER" >&2
 exit 1
 `,
@@ -32,6 +33,7 @@ exit 1
           PATH: `${dir}:${process.env.PATH}`,
           REPO: 'owner/repo',
           ANSWER: answer,
+          DEPENDENCY_GRAPH_STRICT: strict ? '1' : '0',
           RECOVERY: recovery ? '1' : '0',
           CALLS: calls,
           GITHUB_OUTPUT: output,
@@ -94,6 +96,7 @@ describe('dependency graph prerequisite', () => {
         expect(result.output).toContain('state=unknown');
         expect(result.stdout).not.toContain('is disabled');
         expect(probe(answer, '--require').status).toBe(1);
+        expect(probe(answer, '', false, true).status).toBe(1);
       }
       const recovered = probe('gh: Service unavailable (HTTP 503)', '', true);
       expect(recovered.calls).toBe(2);
@@ -101,3 +104,32 @@ describe('dependency graph prerequisite', () => {
     }
   );
 });
+
+itShell(
+  'rejects malformed successful comparisons and accepts real changes',
+  () => {
+    const change = {
+      change_type: 'added',
+      manifest: 'package-lock.json',
+      ecosystem: 'npm',
+      name: 'x',
+      version: '1',
+    };
+    expect(
+      probe(`ok:${JSON.stringify([change])}`, '--require').output
+    ).toContain('state=enabled');
+    for (const data of [
+      '',
+      '[{}]',
+      '[]\n[]',
+      '<html>',
+      JSON.stringify([{ ...change, change_type: 'other' }]),
+    ]) {
+      const result = probe(`ok:${data}`);
+      expect(result.status).toBe(1);
+      expect(result.calls).toBe(2);
+      expect(result.output).toContain('state=unknown');
+      expect(result.stdout).not.toContain(data || '<html>');
+    }
+  }
+);

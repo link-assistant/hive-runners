@@ -1,0 +1,68 @@
+{"run": "50491395399", "line": 150, "level": "error", "message": "GitHub Pages is not enabled for link-assistant/hive-runners, so the example app cannot deploy. A maintainer must act: Open https://github.com/link-assistant/hive-runners/settings/pages and set Build and deployment -> Source to GitHub Actions, then re-run this workflow."}
+{"run": "50491395399", "line": 151, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50491395399", "line": 1443, "level": "notice", "message": "Preview images are already up to date."}
+{"run": "50491395399", "line": 1680, "level": "error", "message": "Failing jobs: pages-check"}
+{"run": "50491395399", "line": 1681, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50491395484", "line": 158, "level": "error", "message": "release-preflight: npm rejected the OIDC exchange for @link-assistant/hive-runners (404): add a trusted publisher for link-assistant/hive-runners, workflow release.yml, at https://www.npmjs.com/package/@link-assistant/hive-runners/access"}
+{"run": "50491395484", "line": 159, "level": "error", "message": "release-preflight: refusing to release with 1 refused credential(s)"}
+{"run": "50491395484", "line": 160, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50491395484", "line": 184, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50491395484", "line": 9980, "level": "error", "message": "Failing jobs: release-preflight"}
+{"run": "50491395484", "line": 9981, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50491395484", "line": 10005, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50826656260", "line": 3110, "level": "error", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents."}
+{"run": "50826656260", "line": 3111, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50826656260", "line": 5595, "level": "error", "message": "Failing jobs: dependency-graph"}
+{"run": "50826656260", "line": 5596, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51827512083", "line": 166, "level": "notice", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents. Skipping dependency review for this pull request."}
+{"run": "51827512083", "line": 5328, "level": "warning", "message": "GHSA-2gwh-2hvc-7qgh [moderate] @actions/glob globEscape is vulnerable to inefficient regular expression complexity in @actions/glob@>=0.5.0 <=0.7.0; no non-breaking fix available; accepted, this job fails at high. https://github.com/advisories/GHSA-2gwh-2hvc-7qgh"}
+{"run": "51830594828", "line": 166, "level": "notice", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents. Skipping dependency review for this pull request."}
+{"run": "51830594922", "line": 226, "level": "notice", "message": "Linux desktop packaging runs when this pull request is ready for review."}
+{"run": "51830595015", "line": 568, "level": "notice", "message": "The Docker image build runs when this pull request is ready for review."}
+{"run": "51830595015", "line": 3583, "level": "error", "message": ""}
+{"run": "51830595015", "line": 3600, "level": "error", "message": ""}
+{"run": "51830595015", "line": 3999, "level": "error", "message": "\"import * as core from '@actions/core';\\n\" +"}
+{"run": "51830595015", "line": 5110, "level": "error", "message": ""}
+{"run": "51830595015", "line": 5776, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595015", "line": 8360, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595015", "line": 10883, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595015", "line": 11156, "level": "error", "message": "Failing jobs: test"}
+{"run": "51830595015", "line": 11157, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595161", "line": 166, "level": "notice", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents. Skipping dependency review for this pull request."}
+{"run": "51830595234", "line": 5828, "level": "error", "message": ""}
+{"run": "51830595234", "line": 5845, "level": "error", "message": ""}
+{"run": "51830595234", "line": 6244, "level": "error", "message": "\"import * as core from '@actions/core';\\n\" +"}
+{"run": "51830595234", "line": 7355, "level": "error", "message": ""}
+{"run": "51830595234", "line": 8021, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595234", "line": 10609, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595234", "line": 13132, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51830595234", "line": 13405, "level": "error", "message": "Failing jobs: test"}
+{"run": "51830595234", "line": 13406, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51831520077", "line": 4393, "level": "notice", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents. Skipping dependency review for this pull request."}
+{"run": "51836172770", "line": 439, "level": "notice", "message": "The Docker image build runs when this pull request is ready for review."}
+{"run": "51836172770", "line": 2304, "level": "error", "message": "   25:44  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2305, "level": "error", "message": "   27:28  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2306, "level": "error", "message": "   28:28  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2307, "level": "error", "message": "   29:23  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2308, "level": "error", "message": "   31:58  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2309, "level": "error", "message": "   57:7   error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2310, "level": "error", "message": "   59:7   error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2311, "level": "error", "message": "   65:45  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2312, "level": "error", "message": "   83:34  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2313, "level": "error", "message": "   90:7   error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2314, "level": "error", "message": "  103:41  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2315, "level": "error", "message": "  105:45  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2316, "level": "warning", "message": "  111:8   warning  Async function 'planCi' has a complexity of 17. Maximum allowed is 15  complexity"}
+{"run": "51836172770", "line": 2317, "level": "error", "message": "  126:34  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2318, "level": "error", "message": "  136:7   error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2319, "level": "error", "message": "  138:35  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2320, "level": "error", "message": "  150:7   error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2323, "level": "warning", "message": "   24:12  warning  Async arrow function has too many lines (154). Maximum allowed is 150  max-lines-per-function"}
+{"run": "51836172770", "line": 2324, "level": "error", "message": "   47:11  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2325, "level": "error", "message": "  117:9   error    Expected { after 'for-of'                                              curly"}
+{"run": "51836172770", "line": 2326, "level": "error", "message": "  185:27  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2327, "level": "error", "message": "  204:59  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2328, "level": "error", "message": "  207:11  error    Expected { after 'if' condition                                        curly"}
+{"run": "51836172770", "line": 2333, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51836172770", "line": 2608, "level": "error", "message": "Failing jobs: test, lint"}
+{"run": "51836172770", "line": 2609, "level": "error", "message": "Process completed with exit code 1."}

@@ -4,6 +4,9 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - 'scripts/plan-ci.mjs'
+      - 'scripts/ci-inputs.mjs'
+      - '.github/workflows/ci-scope.yml'
       - 'examples/universal-app/**'
       - 'src/**'
       - 'package.json'
@@ -34,6 +37,9 @@ on:
     branches:
       - main
     paths:
+      - 'scripts/plan-ci.mjs'
+      - 'scripts/ci-inputs.mjs'
+      - '.github/workflows/ci-scope.yml'
       - 'examples/universal-app/**'
       - 'src/**'
       - 'package.json'
@@ -74,6 +80,8 @@ env:
 
 jobs:
   web-build:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     name: Build web app
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -127,8 +135,9 @@ jobs:
   # Check the repository setting separately so the web build still runs
   # when a maintainer has to enable Pages.
   pages-check:
+    needs: [scope]
     name: GitHub Pages Prerequisite
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scope.outputs.skip != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -189,7 +198,8 @@ jobs:
         run: node --throw-deprecation scripts/deploy-pages.mjs
 
   desktop-package:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true' && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     name: Package desktop app
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -244,8 +254,9 @@ jobs:
           if-no-files-found: error
 
   android-build:
+    needs: [scope]
     name: Build Android app
-    if: github.event_name == 'workflow_dispatch' && vars.EXAMPLE_APP_ENABLE_ANDROID_BUILD == 'true'
+    if: needs.scope.outputs.skip != 'true' && (github.event_name == 'workflow_dispatch' && vars.EXAMPLE_APP_ENABLE_ANDROID_BUILD == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     concurrency:
@@ -294,6 +305,9 @@ jobs:
   # using browser-commander + Playwright so README/site images always reflect
   # the current UI. Issue: #62. Implementation: scripts/update-preview-images.mjs.
   preview-tools:
+    # Every successful web build, including on draft PRs, exercises the
+    # preview container. A skipped web build skips both preview jobs.
+    needs: [web-build]
     name: Preview container tools
     runs-on: ubuntu-24.04
     container:
@@ -377,6 +391,8 @@ jobs:
 
       - name: Regenerate preview images
         id: regenerate
+        env:
+          PREVIEW_APP_INSTALLED: '1'
         run: node scripts/update-preview-images.mjs
 
       - name: Detect drift
@@ -466,6 +482,14 @@ jobs:
             echo "Regenerated preview images differ but were not committed (commit outcome: ${COMMIT:-not run})."
           fi
 
+  scope:
+    uses: ./.github/workflows/ci-scope.yml
+    permissions:
+      actions: read
+      contents: read
+    with:
+      workflow: example-app.yml
+
   # Terminal status gate: runs even when the jobs above fail or are
   # cancelled, and turns a `timeout-minutes` kill (reported as cancelled)
   # into a red run. needs is derived and checked by the status-gate-coverage
@@ -481,8 +505,9 @@ jobs:
     # implicit "every dependency succeeded" condition and is skipped in
     # exactly the runs it exists to report.
     if: >-
-      !cancelled()
+      !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.skip != 'true')
     needs:
+      - scope
       - web-build
       - pages-check
       - pages-deploy
@@ -495,18 +520,24 @@ jobs:
     permissions:
       actions: read
       contents: read
+      checks: read
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
+      - name: Setup Node.js for inputs ${{ needs.scope.outputs.key }}
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
 
       - name: Fail the run when a required job was cancelled or failed
         env:
+          REQUIRED_JOBS: >-
+            scope
+            web-build preview-tools
+            ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'pages-check pages-deploy' || '' }}
+            ${{ (github.event_name != 'pull_request' || !github.event.pull_request.draft) && 'desktop-package' || '' }}
           NEEDS_JSON: ${{ toJSON(needs) }}
           CI_EVENT_ACTION: ${{ github.event.action }}
           GH_TOKEN: ${{ github.token }}

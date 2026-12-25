@@ -1,0 +1,1 @@
+{"conclusion":"success","createdAt":"2026-12-21T13:57:23Z","databaseId":50816415348,"event":"schedule","headSha":"68b32e40d9ff5956a891d9aacb6e1dedc988a0ab","jobs":[{"conclusion":"success","databaseId":156827463208,"name":"Check Links"},{"conclusion":"success","databaseId":156827663146,"name":"Pipeline Status"}],"name":"Broken Link Checker","updatedAt":"2026-12-21T13:57:52Z"}

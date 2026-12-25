@@ -1,5 +1,5 @@
 import * as core from '@actions/core';
-import * as glob from '@actions/glob';
+import { artifactSearch } from './search.mjs';
 import { DefaultArtifactClient } from '@actions/artifact';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -35,11 +35,9 @@ async function main() {
     throw new Error('Invalid artifact mode or evidence policy');
   }
   const pages = core.getInput('pages') === 'true';
-  const search = await glob.create(input, {
-    implicitDescendants: true,
+  const search = artifactSearch(input, {
     followSymbolicLinks: true,
     omitBrokenSymbolicLinks: true,
-    excludeHiddenFiles: true,
   });
   const evidence = await collectArtifactFiles(
     search,

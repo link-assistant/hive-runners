@@ -118,13 +118,15 @@ if (
   for (const { key, description } of pending) {
     console.log(`Outstanding — ${key} — ${description}`);
   }
-  if (
-    blockers(
-      pending,
-      process.env.GITHUB_EVENT_NAME,
-      process.argv[2] === '--preflight'
-    ).length
-  ) {
+  const required = blockers(
+    pending,
+    process.env.GITHUB_EVENT_NAME,
+    process.argv[2] === '--preflight'
+  );
+  if (required.length) {
+    console.error(
+      `::error title=Outstanding delivery checks::${required.map(({ key }) => key).join(', ')}. See ${audit}/delivery.md for the required evidence.`
+    );
     console.error(
       `Delivery incomplete. Complete the listed checks and record each successful run as described in ${audit}/delivery.md.`
     );

@@ -28,7 +28,12 @@
 
 set -u
 
-MODE="${PREFLIGHT_MODE:-report}"
+MODE="${PREFLIGHT_MODE-report}"
+case "$MODE" in
+  report | release) ;;
+  *) echo '::error::PREFLIGHT_MODE must be release or report'; exit 2 ;;
+esac
+publish_note=''
 NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmjs.org}"
 DOCKER_REGISTRY="${DOCKER_REGISTRY:-https://registry-1.docker.io}"
 DOCKER_AUTH="${DOCKER_AUTH:-https://auth.docker.io}"
@@ -64,14 +69,14 @@ unknown() {
 http() {
   local body
   body=$(curl -sS --max-time "$CURL_TIMEOUT" -o - -w "${NEWLINE}%{http_code}" "$@" 2>/dev/null)
+  if [ "${PREFLIGHT_VERBOSE:-0}" = 1 ]; then
+    local code="${body##*"$NEWLINE"}"
+    [[ "$code" =~ ^[0-9]{3}$ ]] || code=unknown
+    printf '[preflight] HTTP %s\n' "$code" >&2
+  fi
   printf '%s\n%s' "${body%"${NEWLINE}"*}" "${body##*"$NEWLINE"}"
 }
 
-# Run package.json-relative JSON reads through node: the runtime is the one
-# dependency a JS template guarantees, and no jq is needed.
-node_read() {
-  node -e "$@" 2>/dev/null
-}
 
 # Parse only a nonempty string field; never print response bodies to CI logs.
 json_string() {
@@ -94,7 +99,7 @@ explain_npm_exchange_404() {
       bad "npm has no package ${name} yet, and npm configures trusted publishing only for published packages. Add an NPM_TOKEN repository secret (a granular token with publish access to ${name} and bypass 2FA enabled) at ${secrets} for the first release, then add a trusted publisher for ${repo}, workflow release.yml, at ${access} and delete the secret"
       ;;
     200)
-      bad "npm rejected the OIDC exchange for ${name} (404): add a trusted publisher for ${repo}, workflow release.yml, at ${access}"
+      bad "npm rejected the OIDC exchange for ${name} (404): add a trusted publisher for ${repo}, workflow release.yml, at ${access}. Match the owner and repository exactly, leave environment blank and enable npm publish under Allowed actions."
       ;;
     *)
       bad "npm rejected the OIDC exchange for ${name} (404) and the package lookup answered ${status:-no status}: add a trusted publisher at ${access}, or an NPM_TOKEN repository secret at ${secrets} if the package was never published"
@@ -135,6 +140,8 @@ check_npm_oidc() {
     200 | 201)
       if printf '%s' "$payload" | json_string token >/dev/null; then
         ok 'npm OIDC package exchange verified (returned token discarded)'
+        publish_note='Token exchange does not prove direct publishing permission. Verify npm publish under Allowed actions for this trusted publisher.'
+        printf '  NOTE: %s\n' "$publish_note"
       else
         bad 'npm OIDC package exchange response is malformed'
       fi
@@ -209,6 +216,61 @@ check_npm() {
   return 0
 }
 
+# Resolve the Location of an opened upload session to an absolute URL, but
+# only when it is a safe same-origin upload URL for this image: same scheme,
+# host and port as DOCKER_REGISTRY, no userinfo, and a path under
+# /v2/<image>/blobs/uploads/. Anything else is never sent the bearer token.
+safe_upload_url() {
+  node -e '
+    const [registry, image, location] = process.argv.slice(1);
+    try {
+      if (!location || /[\s\x00-\x1f\x7f]/.test(location)) process.exit(1);
+      const base = new URL(registry);
+      const prefix = "/v2/" + image + "/blobs/uploads/";
+      const url = new URL(location, new URL(prefix, base));
+      const rest = url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) : "";
+      if (
+        url.origin !== base.origin ||
+        url.username || url.password || url.hash ||
+        !/^[A-Za-z0-9._~%-]+$/.test(rest) ||
+        /%2[fF]|%5[cC]|^\.\.?$/.test(rest)
+      ) process.exit(1);
+      process.stdout.write(url.href);
+    } catch {
+      process.exit(1);
+    }
+  ' "$DOCKER_REGISTRY" "$1" "$2" 2>/dev/null
+}
+
+# Best-effort cancellation of the empty upload session. Its outcome is
+# reported on its own line and never changes the write verdict; neither the
+# token nor the Location (which carries upload state) is ever printed.
+cancel_docker_upload() {
+  local image="$1" location="$2" registry_token="$3" upload_url cancel_status
+  if [ -z "$location" ]; then
+    printf '  CLEANUP: not attempted -- the write probe returned no upload Location; the empty session expires on the registry\n'
+    return 0
+  fi
+  if ! upload_url=$(safe_upload_url "$image" "$location") || [ -z "$upload_url" ]; then
+    printf '  CLEANUP: not attempted -- the upload Location is not a same-origin upload URL for %s; the empty session expires on the registry\n' "$image"
+    return 0
+  fi
+  cancel_status=$(curl -sS --max-time "$CURL_TIMEOUT" -o /dev/null -w '%{http_code}' \
+    -X DELETE -H "Authorization: Bearer $registry_token" "$upload_url" 2>/dev/null)
+  case "$cancel_status" in
+    2??)
+      printf '  CLEANUP: upload session cancelled (%s)\n' "$cancel_status"
+      ;;
+    '' | 000)
+      printf '  CLEANUP: cancellation got no answer; the empty session was not confirmed cancelled and expires on the registry (no verdict on the credential)\n'
+      ;;
+    *)
+      printf '  CLEANUP: registry answered %s to the cancellation; the empty session was not cancelled and expires on the registry (no blob was stored; push access is decided by the 202 above)\n' "$cancel_status"
+      ;;
+  esac
+  return 0
+}
+
 check_docker_hub() {
   local image="${DOCKERHUB_IMAGE:-}"
   local username="${DOCKERHUB_USERNAME:-}"
@@ -218,6 +280,14 @@ check_docker_hub() {
 
   if [ -z "$image" ]; then
     printf '  SKIP: DOCKERHUB_IMAGE is not set -- Docker publishing is disabled (scripts/check-docker-publish.mjs)\n'
+    return 0
+  fi
+
+  # The image is interpolated into the token scope and the registry path, so
+  # only an OCI repository name keeps the grant scoped to this one image.
+  local name_component='[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*'
+  if ! [[ "$image" =~ ^${name_component}(/${name_component})*$ ]]; then
+    bad "DOCKERHUB_IMAGE is not a repository name (lowercase path components, no tag or digest) -- docker-publish would fail"
     return 0
   fi
 
@@ -232,8 +302,17 @@ check_docker_hub() {
   local auth_body payload registry_token
   auth_body=$(http -u "$username:$token" \
     "$DOCKER_AUTH/token?service=registry.docker.io&scope=repository:${image}:pull,push")
+  case "${auth_body##*"$NEWLINE"}" in
+    401)
+      bad "Docker Hub rejected credentials for ${image} (401). Check DOCKERHUB_USERNAME and DOCKERHUB_TOKEN"
+      return 0 ;;
+    200) ;;
+    *)
+      unknown "Docker Hub token endpoint unavailable for ${image}"
+      return 0 ;;
+  esac
   payload="${auth_body%"${NEWLINE}"*}"
-  registry_token=$(printf '%s' "$payload" | node_read 'let d="";process.stdin.on("data",(c)=>{d+=c});process.stdin.on("end",()=>{try{process.stdout.write(String(JSON.parse(d).token||""))}catch{process.stdout.write("")}})')
+  registry_token=$(printf '%s' "$payload" | json_string token)
   if [ -z "$registry_token" ]; then
     unknown 'Docker Hub auth endpoint did not return a usable token'
     return 0
@@ -247,17 +326,24 @@ check_docker_hub() {
     unknown 'Docker Hub registry unreachable during the write probe'
     return 0
   fi
-  status=$(printf '%s\n' "$headers" | awk 'NR==1{gsub(/\r/,"");print $2}')
-  location=$(printf '%s\n' "$headers" | awk 'tolower($1)=="location:"{gsub(/\r/,"");print $2; exit}')
+  # Proxies and informational responses can precede the registry headers.
+  status=''
+  location=''
+  local line
+  while IFS= read -r line; do
+    line=${line%$'\r'}
+    if [[ "$line" =~ ^HTTP/[0-9.]+[[:space:]]+([0-9]{3}) ]]; then
+      status=${BASH_REMATCH[1]}
+      location=''
+    elif [[ "$line" =~ ^[Ll][Oo][Cc][Aa][Tt][Ii][Oo][Nn]:[[:space:]]*(.*)$ ]]; then
+      location=${BASH_REMATCH[1]}
+    fi
+  done <<< "$headers"
 
   case "$status" in
     202)
-      # Cancel the opened upload session so nothing is stored.
-      if [ -n "$location" ]; then
-        curl -sS --max-time "$CURL_TIMEOUT" -o /dev/null -X DELETE \
-          -H "Authorization: Bearer $registry_token" "$location" 2>/dev/null || true
-      fi
-      ok "Docker Hub accepted a blob-upload write for ${image} (202; upload session cancelled)"
+      ok "Docker Hub accepted a blob-upload write for ${image} (202)"
+      cancel_docker_upload "$image" "$location" "$registry_token"
       ;;
     401 | 403)
       bad "Docker Hub refused the write for ${image} (${status}) -- the token cannot push this repository"
@@ -292,6 +378,7 @@ append_summary() {
     printf '| verified | %d |\n' "$verified"
     printf '| failed | %d |\n' "$n_fail"
     printf '| unknown | %d |\n' "$n_unknown"
+    if [ -n "$publish_note" ]; then printf '\n%s\n' "$publish_note"; fi
     if [ -n "$failures" ]; then
       printf '\n**Failed**\n\n'
       printf '%s\n' "$failures" | while IFS= read -r line; do
@@ -316,6 +403,7 @@ printf '\nRelease preflight: %d verified, %d failed, %d unknown\n' \
 if [ "$n_fail" -gt 0 ]; then
   if [ "$MODE" = 'release' ]; then
     emit_annotations error "$failures"
+    emit_annotations error "$unknowns"
     append_summary failed
     printf '::error::release-preflight: refusing to release with %d refused credential(s)\n' "$n_fail"
     exit 1

@@ -13,7 +13,7 @@
 # `state=enabled|disabled|unavailable|unknown` to GITHUB_OUTPUT.
 # Optional: DEPENDENCY_GRAPH_ATTEMPTS (default 3),
 # DEPENDENCY_GRAPH_RETRY_SECONDS (default 10) and DEPENDENCY_GRAPH_DEBUG=1,
-# which prints every raw API answer.
+# which logs attempt numbers and classifications without response bodies.
 set -euo pipefail
 BASE="${1:?base commit is required}"
 HEAD="${2:?head commit is required}"
@@ -30,7 +30,17 @@ debug() {
 classify() {
   local status="$1" response="$2"
   if [ "$status" = 0 ]; then
-    echo enabled
+    # An empty diff is valid. Empty output, error objects and malformed
+    # records cannot establish that the comparison endpoint works.
+    if printf '%s' "$response" | jq -se '
+      length == 1 and (.[0] | type == "array" and all(.[];
+        (.change_type == "added" or .change_type == "removed") and
+        ([.manifest, .ecosystem, .name, .version] | all(type == "string"))
+      ))' >/dev/null 2>&1; then
+      echo enabled
+    else
+      echo retry
+    fi
   elif printf '%s' "$response" | grep -qi 'rate limit'; then
     echo retry
   elif printf '%s' "$response" | grep -q '(HTTP 403)'; then
@@ -45,12 +55,13 @@ classify() {
 }
 
 state=unknown
+status=1
 response=""
 for attempt in $(seq 1 "$ATTEMPTS"); do
   status=0
   response="$(gh api "repos/$REPO/dependency-graph/compare/$BASE...$HEAD" 2>&1)" || status=$?
   verdict="$(classify "$status" "$response")"
-  debug "attempt $attempt/$ATTEMPTS: exit $status, verdict $verdict, answer: $response"
+  debug "attempt $attempt/$ATTEMPTS: exit $status, verdict $verdict"
   if [ "$verdict" != retry ]; then
     state="$verdict"
     break
@@ -69,7 +80,10 @@ enabled=false
 } >> "${GITHUB_OUTPUT:-/dev/null}"
 [ "$state" = enabled ] && { echo "The dependency graph is enabled."; exit 0; }
 
-echo "GitHub answered: ${response:0:300}"
+if [ "$status" = 0 ]; then
+  echo "::error::Dependency comparison returned malformed data after $ATTEMPTS attempts."
+  exit 1
+fi
 if [ "$state" = disabled ]; then
   message="The dependency graph of $REPO is disabled, so dependency review cannot run. \
 A repository administrator has to enable \"Dependency graph\" at $SETTINGS."
@@ -80,9 +94,9 @@ and that the workflow token can read repository contents."
 else
   message="Could not tell whether the dependency graph of $REPO is enabled: \
 the GitHub API gave no definite answer after $ATTEMPTS attempts. Re-run the job; \
-set DEPENDENCY_GRAPH_DEBUG=1 to print every answer."
+set DEPENDENCY_GRAPH_DEBUG=1 to inspect retry decisions."
 fi
-if [ "$MODE" = "--require" ]; then
+if [ "$MODE" = "--require" ] || { [ "$state" = unknown ] && [ "${DEPENDENCY_GRAPH_STRICT:-0}" = 1 ]; }; then
   echo "::error::$message"
   exit 1
 fi

@@ -18,25 +18,202 @@
  *     rerun, and rerunning cannot turn that run green);
  *   - the run already reached its attempt limit, was rerun by someone else,
  *     or a newer run of the same workflow, branch and event exists.
- *   Status gates (`Pipeline Status`) fail because of the jobs they need, so
- *   their own failure does not block the rerun; it is rerun as a dependent.
+ *   Only an isolated failure of the aggregate status step is expected.
  * - `report` (scripts/check-pipeline-status.sh): prints the unacquired jobs
  *   of the current attempt, one name per line. JOBS_JSON (a jobs API
  *   response) replaces the API request in tests.
  */
 import { readFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { URLSearchParams, pathToFileURL } from 'node:url';
 import { describe, githubApi } from './github-api.mjs';
 
-import { isUnacquired, listJobs, rerunUnacquired } from '../src/rerun.js';
-export {
-  GATE_JOBS,
-  MAX_ATTEMPTS,
-  isUnacquired,
-  classifyJobs,
-  listJobs,
-  rerunUnacquired,
-} from '../src/rerun.js';
+export const GATE_JOBS = ['Pipeline Status'];
+export const MAX_ATTEMPTS = 3;
+const FAILED = new Set(['failure', 'cancelled', 'timed_out']);
+
+function neverStarted(job) {
+  return (
+    (job?.conclusion === 'cancelled' || job?.conclusion === 'failure') &&
+    !job.runner_name &&
+    (job.steps ?? []).length === 0
+  );
+}
+
+// Cancellation alone is ambiguous. Only trust GitHub's check-run message.
+export function isUnacquired(job) {
+  return (
+    neverStarted(job) &&
+    Array.isArray(job.annotations) &&
+    job.annotations.some(
+      ({ message }) =>
+        typeof message === 'string' &&
+        /^The job was not acquired by Runner of type hosted even after multiple attempts\.?$/i.test(
+          message.trim()
+        )
+    )
+  );
+}
+
+async function confirmAcquisitionFailures(request, repository, jobs) {
+  const results = jobs.map((job) => ({ ...job }));
+  for (const job of results.filter(neverStarted)) {
+    const id = job.check_run_url?.match(/\/check-runs\/(\d+)$/)?.[1];
+    job.annotations = [];
+    if (!id) {
+      continue;
+    }
+    for (let page = 1; ; page++) {
+      job.annotations = await request(
+        'GET',
+        `/repos/${repository}/check-runs/${id}/annotations?per_page=100&page=${page}`
+      );
+      if (
+        !Array.isArray(job.annotations) ||
+        job.annotations.length < 100 ||
+        isUnacquired(job)
+      ) {
+        break;
+      }
+    }
+  }
+  return results;
+}
+
+// The same job can also fail during checkout, setup or delivery validation.
+function aggregateFailure(job, gateJobs) {
+  if (
+    !gateJobs.includes(job.name) ||
+    job.conclusion !== 'failure' ||
+    !Array.isArray(job.steps)
+  ) {
+    return false;
+  }
+  const failures = job.steps.filter(
+    (step) => !['success', 'skipped'].includes(step.conclusion)
+  );
+  return (
+    failures.length === 1 &&
+    failures[0].conclusion === 'failure' &&
+    failures[0].name ===
+      'Fail the run when a required job was cancelled or failed'
+  );
+}
+
+/**
+ * Split the failed jobs of one attempt.
+ * @returns {{unacquired: string[], failed: string[]}} `failed` are the jobs
+ *   that block rerunning, including unrelated cancellations.
+ */
+export function classifyJobs(jobs, { gateJobs = GATE_JOBS } = {}) {
+  const unacquired = [];
+  const failed = [];
+  for (const job of jobs) {
+    if (isUnacquired(job)) {
+      unacquired.push(job.name);
+    } else if (FAILED.has(job.conclusion) && !aggregateFailure(job, gateJobs)) {
+      failed.push(job.name);
+    }
+  }
+  return { unacquired, failed };
+}
+
+/** Every job of one run attempt, following pagination. */
+export async function listJobs(request, { repository, runId, attempt }) {
+  const jobs = [];
+  for (let page = 1; ; page++) {
+    const body = await request(
+      'GET',
+      `/repos/${repository}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=100&page=${page}`
+    );
+    const batch = body?.jobs ?? [];
+    jobs.push(...batch);
+    if (batch.length < 100 || jobs.length >= (body.total_count ?? 0)) {
+      return jobs;
+    }
+  }
+}
+
+/** Why the run must be left alone, or '' when it can be rerun. */
+async function reasonToSkip(request, repository, run, maxAttempts) {
+  if (run.conclusion !== 'failure') {
+    return `the run concluded ${run.conclusion}, not failure`;
+  }
+  if (run.run_attempt >= maxAttempts) {
+    return `attempt ${run.run_attempt} reached the limit of ${maxAttempts}`;
+  }
+  const current = await request(
+    'GET',
+    `/repos/${repository}/actions/runs/${run.id}`
+  );
+  if (current.status !== 'completed' || current.run_attempt > run.run_attempt) {
+    return `the run was already rerun (attempt ${current.run_attempt}, ${current.status})`;
+  }
+  if (!run.head_branch || !run.workflow_id) {
+    return '';
+  }
+  const query = new URLSearchParams({
+    branch: run.head_branch,
+    event: run.event,
+    per_page: '1',
+  });
+  const { workflow_runs: latest = [] } = await request(
+    'GET',
+    `/repos/${repository}/actions/workflows/${run.workflow_id}/runs?${query}`
+  );
+  if (latest[0] && latest[0].id > run.id) {
+    return `newer run ${latest[0].id} of ${run.head_branch} supersedes it`;
+  }
+  return '';
+}
+
+/**
+ * Decide on and perform the rerun of one completed run.
+ * @returns {Promise<{action: 'rerun'|'skip', reason: string, unacquired: string[], failed: string[]}>}
+ */
+export async function rerunUnacquired({
+  request,
+  repository,
+  run,
+  maxAttempts = MAX_ATTEMPTS,
+  gateJobs = GATE_JOBS,
+  log = console.log,
+}) {
+  const label = `${run.name ?? 'workflow'} run ${run.id} attempt ${run.run_attempt}`;
+  let reason = await reasonToSkip(request, repository, run, maxAttempts);
+  let unacquired = [];
+  let failed = [];
+  if (!reason) {
+    const jobs = await listJobs(request, {
+      repository,
+      runId: run.id,
+      attempt: run.run_attempt,
+    });
+    const checked = await confirmAcquisitionFailures(request, repository, jobs);
+    ({ unacquired, failed } = classifyJobs(checked, { gateJobs }));
+    if (unacquired.length === 0) {
+      reason = 'no confirmed hosted runner acquisition failure';
+    } else if (failed.length > 0) {
+      reason = `${failed.join(', ')} failed or was cancelled for another reason`;
+    }
+  }
+  if (unacquired.length > 0) {
+    log(
+      `::warning title=Hosted runner not acquired::${label}: ${unacquired.join(', ')}. GitHub could not provide a runner; no code ran.`
+    );
+  }
+  if (reason) {
+    log(`Not rerunning ${label}: ${reason}.`);
+    return { action: 'skip', reason, unacquired, failed };
+  }
+  await request(
+    'POST',
+    `/repos/${repository}/actions/runs/${run.id}/rerun-failed-jobs`
+  );
+  log(
+    `Reran the failed jobs of ${label} (${unacquired.join(', ')} and their dependents).`
+  );
+  return { action: 'rerun', reason: '', unacquired, failed };
+}
 
 /** The unacquired jobs of the current attempt, for the status gate. */
 export async function reportUnacquired(env, request) {
@@ -49,6 +226,13 @@ export async function reportUnacquired(env, request) {
           attempt: env.GITHUB_RUN_ATTEMPT || '1',
         }),
       };
+  if (!env.JOBS_JSON) {
+    body.jobs = await confirmAcquisitionFailures(
+      request,
+      env.GITHUB_REPOSITORY,
+      body.jobs
+    );
+  }
   return body.jobs.filter(isUnacquired).map((job) => job.name);
 }
 

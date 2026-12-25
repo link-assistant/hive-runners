@@ -21,7 +21,7 @@ Release Preflight requires independent prerequisites before publication. Only th
 | 2.private | external | Run registered private jobs on both platforms including GPU and mixed tenant isolation. Supply dedicated hosts and test credentials. | docs/case-studies/issue-1/README.md |
 | 3.audit | checked | Compare the entire template tree, follow CI practices, preserve logs and track the five upstream reports. | dev/log/issues/3/pulls/4/README.md |
 | 3.pages | external | Enable GitHub Actions as the Pages source and verify the actual artifact deployment. | tests/check-pages.test.js |
-| 3.graph | external | Enable the dependency graph and grant dependency comparison access. Verify a successful review. | tests/dependency-graph.test.js |
+| 3.graph | checked | Enable the dependency graph and grant dependency comparison access. Verify a successful review. | tests/dependency-graph.test.js |
 | 4.ci | checked | Check cumulative merge diffs, renames, changed-file warnings, Docker triggers, deadlines, cancellation, cleanup, secret scanning and artifact transport. | tests/ci-audit-regressions.test.js |
 | 4.release | checked | Isolate PR code from secrets, retain main and manual publication preflight and actionable prerequisite errors. | tests/release-preflight.test.js |
 | 5.budgets | checked | Reserve 49 percent of free capacity by default, allow 50 percent free or 50–80 percent total. Account for overhead, active usage and claims across CPU, memory and storage. | tests/hive-local.test.js |

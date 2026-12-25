@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Check that GitHub Pages is enabled with GitHub Actions as its source, which
-# the Pages deploy job needs on the default branch.
+# actions/configure-pages and actions/deploy-pages need on the default branch.
 #
+# Pull requests never run the Pages steps, so without this check a disabled
+# site surfaces only after merge, as configure-pages' bare "Not Found".
 # The source is a repository setting only a maintainer can change, so:
-#   PAGES_MODE=warn    -- report-only probe: annotate, write enabled=false
-#                         and exit 0.
+#   PAGES_MODE=warn    -- pull requests: annotate, write enabled=false and
+#                         exit 0 so the pull request is not blocked.
 #   PAGES_MODE=require -- default branch: fail with the setting to change
 #                         until Pages is enabled with the GitHub Actions source.
 # The API answers 404 both for a disabled site and for a request it does not
@@ -33,7 +35,23 @@ esac
 stderr_file="$(mktemp)"
 trap 'rm -f "${stderr_file}"' EXIT
 
-if build_type="$(gh api "repos/${REPOSITORY}/pages" --jq '.build_type // ""' 2>"${stderr_file}")"; then
+read_pages_source() {
+  local attempt response delay="${PAGES_RETRY_SECONDS:-1}"
+  for attempt in 1 2 3; do
+    if response="$(gh api "repos/${REPOSITORY}/pages" --jq '.build_type // ""' 2>"${stderr_file}")"; then
+      printf '%s\n' "$response"
+      return 0
+    fi
+    if [ "$attempt" -eq 3 ] || ! grep -Eqi 'HTTP (429|5[0-9][0-9])|rate limit|unexpected end of JSON input|connection (reset|refused)|timed? out|unexpected EOF' "${stderr_file}"; then
+      return 1
+    fi
+    trace "Transient API failure on attempt $attempt; retrying in ${delay}s."
+    sleep "$delay"
+    delay=$((delay * 2))
+  done
+}
+
+if build_type="$(read_pages_source)"; then
   trace "build_type=${build_type}"
   if [ "${build_type}" = "workflow" ]; then
     echo "GitHub Pages is enabled for ${REPOSITORY} with the GitHub Actions source."
@@ -47,7 +65,7 @@ else
     echo "::error::Could not query GitHub Pages of ${REPOSITORY}: $(cat "${stderr_file}")"
     exit 1
   fi
-  problem="GitHub Pages is not enabled for ${REPOSITORY}"
+  problem="GitHub Pages is not enabled for ${REPOSITORY} or the token lacks pages: read"
 fi
 
 echo "enabled=false" >>"${output}"

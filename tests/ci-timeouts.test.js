@@ -93,7 +93,11 @@ describe('CI timeout policy', () => {
     expect(listWorkflowJobs(linksWorkflow).sort()).toEqual([
       'link-checker',
       'pipeline-status',
+      'scope',
     ]);
+    expect(
+      getTimeoutMinutes(readWorkflow('.github/workflows/ci-scope.yml'), 'plan')
+    ).toBe(5);
     expect(getTimeoutMinutes(linksWorkflow, 'link-checker')).toBe(10);
     expect(getTimeoutMinutes(linksWorkflow, 'pipeline-status')).toBe(5);
   });

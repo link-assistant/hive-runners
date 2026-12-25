@@ -1,0 +1,56 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "@actions/glob": {
+      "name": "@actions/glob",
+      "severity": "moderate",
+      "isDirect": true,
+      "via": [
+        {
+          "source": 1254570,
+          "name": "@actions/glob",
+          "dependency": "@actions/glob",
+          "title": "@actions/glob globEscape is vulnerable to inefficient regular expression complexity",
+          "url": "https://github.com/advisories/GHSA-2gwh-2hvc-7qgh",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-400"
+          ],
+          "cvss": {
+            "score": 4.3,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:L"
+          },
+          "range": ">=0.5.0 <=0.7.0"
+        }
+      ],
+      "effects": [],
+      "range": ">=0.5.0",
+      "nodes": [
+        "node_modules/@actions/glob"
+      ],
+      "fixAvailable": {
+        "name": "@actions/glob",
+        "version": "0.4.0",
+        "isSemVerMajor": true
+      }
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 1,
+      "high": 0,
+      "critical": 0,
+      "total": 1
+    },
+    "dependencies": {
+      "prod": 224,
+      "dev": 0,
+      "optional": 0,
+      "peer": 0,
+      "peerOptional": 0,
+      "total": 223
+    }
+  }
+}

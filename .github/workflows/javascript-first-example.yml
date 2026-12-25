@@ -4,6 +4,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - 'scripts/plan-ci.mjs'
+      - 'scripts/ci-inputs.mjs'
+      - 'scripts/github-api.mjs'
+      - '.github/workflows/ci-scope.yml'
       - 'examples/javascript-first/**'
       - '.github/workflows/javascript-first*.yml'
       - 'tests/javascript-first-gate.test.js'
@@ -13,6 +17,10 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/plan-ci.mjs'
+      - 'scripts/ci-inputs.mjs'
+      - 'scripts/github-api.mjs'
+      - '.github/workflows/ci-scope.yml'
       - 'examples/javascript-first/**'
       - '.github/workflows/javascript-first*.yml'
       - '.github/actions/artifact-transport/**'
@@ -28,6 +36,8 @@ env:
 
 jobs:
   javascript-first:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     uses: ./.github/workflows/javascript-first-gate.yml
     with:
       # Reference integration: the Rust jobs below are installed with the gate.
@@ -150,3 +160,60 @@ jobs:
           name: tested-rust-source-${{ needs.javascript-first.outputs.tested-sha }}
           path: examples/javascript-first/generated/
           if-no-files-found: error
+
+  scope:
+    uses: ./.github/workflows/ci-scope.yml
+    permissions:
+      actions: read
+      contents: read
+    with:
+      workflow: javascript-first-example.yml
+
+  pipeline-status:
+    name: Pipeline Status
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: check-${{ github.workflow }}-${{ github.ref }}-pipeline-status-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && 'sync') || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+    # A status function is required: without one the gate inherits the
+    # implicit "every dependency succeeded" condition and is skipped in
+    # exactly the runs it exists to report.
+    if: >-
+      !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.skip != 'true')
+    needs:
+      - scope
+      - javascript-first
+      - rust-check
+      - rust-build
+      - rust-test
+      - rust-package
+      - rust-container
+      - rust-publish
+    # actions: read lets the gate list this run's jobs and name the ones
+    # GitHub never acquired a runner for.
+    permissions:
+      actions: read
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for inputs ${{ needs.scope.outputs.key }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+
+      - name: Fail the run when a required job was cancelled or failed
+        env:
+          REQUIRED_JOBS: >-
+            scope
+            javascript-first rust-check rust-build rust-test rust-package rust-container rust-publish
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          CI_EVENT_ACTION: ${{ github.event.action }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || github.ref }}
+        run: bash scripts/check-pipeline-status.sh

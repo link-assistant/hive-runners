@@ -24,6 +24,9 @@ import {
   extractArchive,
 } from '../.github/actions/artifact-transport/extract.mjs';
 
+import { artifactSearch } from '../.github/actions/artifact-transport/search.mjs';
+import { collectArtifactFiles } from './artifact-files.mjs';
+
 const require = createRequire(
   new URL('../.github/actions/artifact-transport/package.json', import.meta.url)
 );
@@ -37,6 +40,48 @@ const archiver = sdkRequire('archiver');
 const { file } = require('archiver-utils');
 const root = await mkdtemp(join(tmpdir(), 'artifact-sdk-smoke-'));
 try {
+  const bundle = join(root, 'bundle');
+  await mkdir(join(bundle, 'nested'), { recursive: true });
+  await writeFile(join(bundle, 'nested', 'app.apk'), 'binary');
+  await writeFile(join(bundle, '.hidden'), 'private');
+  await symlink('nested/app.apk', join(bundle, 'alias'));
+  await symlink('missing', join(bundle, 'broken'));
+  await symlink('.', join(bundle, 'cycle'), 'dir');
+  const evidence = (input, overrides) =>
+    collectArtifactFiles(
+      artifactSearch(input, {
+        followSymbolicLinks: true,
+        omitBrokenSymbolicLinks: true,
+        ...overrides,
+      }),
+      input
+    );
+  const apk = join(bundle, 'nested', 'app.apk');
+  const alias = join(bundle, 'alias');
+  assert.deepEqual(
+    (await evidence(bundle, { followSymbolicLinks: false })).files,
+    [apk]
+  );
+  await assert.rejects(
+    evidence(join(bundle, 'broken'), { omitBrokenSymbolicLinks: false }),
+    { code: 'ENOENT' }
+  );
+  assert.deepEqual(await evidence(bundle), {
+    root: bundle,
+    files: [alias, apk],
+  });
+  assert.deepEqual(
+    await evidence(
+      [join(bundle, '**/*.apk'), join(root, 'missing', '**/*.aab')].join('\n')
+    ),
+    { root, files: [apk] }
+  );
+  assert.deepEqual(
+    (await evidence([bundle, `!${apk}`, '# comment', alias].join('\n'))).files,
+    [alias]
+  );
+  await assert.rejects(evidence(join(bundle, '*missing*')), /missing or empty/);
+
   const source = join(root, 'source');
   const destination = join(root, 'destination');
   await mkdir(join(source, 'nested'), { recursive: true });

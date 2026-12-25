@@ -4,6 +4,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - 'scripts/plan-ci.mjs'
+      - 'scripts/ci-inputs.mjs'
+      - 'scripts/github-api.mjs'
+      - '.github/workflows/ci-scope.yml'
       - '.github/workflows/local-workers.yml'
       - 'src/arc.js'
       - 'src/gitlab.js'
@@ -17,6 +21,10 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/plan-ci.mjs'
+      - 'scripts/ci-inputs.mjs'
+      - 'scripts/github-api.mjs'
+      - '.github/workflows/ci-scope.yml'
       - '.github/workflows/local-workers.yml'
       - 'src/arc.js'
       - 'src/gitlab.js'
@@ -38,7 +46,9 @@ env:
 
 jobs:
   linux-docker:
-    name: Linux Docker limits (${{ matrix.os }})
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
+    name: Linux Docker limits
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -61,7 +71,9 @@ jobs:
         run: bash scripts/run-with-budget-warning.sh 150 "Bounded Linux Docker worker probes" node experiments/local-workers/linux-docker.mjs
 
   linux-orchestrators:
-    name: Linux worker placement (${{ matrix.backend }}, ${{ matrix.os }})
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
+    name: Linux worker placement
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -132,6 +144,8 @@ jobs:
         run: bash scripts/run-with-budget-warning.sh 270 "Bounded Linux orchestrator probes" node experiments/local-workers/linux-orchestrators.mjs "$SMOKE_BACKEND"
 
   host-docker-budget:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     name: Host Docker services and live systemd budget
     runs-on: ubuntu-24.04
     timeout-minutes: 6
@@ -150,3 +164,56 @@ jobs:
       - name: Connect a job to PostgreSQL and change its host budget without restarting it
         shell: bash
         run: bash scripts/run-with-budget-warning.sh 180 "Bounded host Docker and systemd probe" bash experiments/local-workers/host-docker-budget.sh
+
+  scope:
+    uses: ./.github/workflows/ci-scope.yml
+    permissions:
+      actions: read
+      contents: read
+    with:
+      workflow: local-workers.yml
+
+  pipeline-status:
+    name: Pipeline Status
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: check-${{ github.workflow }}-${{ github.ref }}-pipeline-status-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && 'sync') || github.run_id }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
+    # A status function is required: without one the gate inherits the
+    # implicit "every dependency succeeded" condition and is skipped in
+    # exactly the runs it exists to report.
+    if: >-
+      !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.skip != 'true')
+    needs:
+      - scope
+      - linux-docker
+      - linux-orchestrators
+      - host-docker-budget
+    # actions: read lets the gate list this run's jobs and name the ones
+    # GitHub never acquired a runner for.
+    permissions:
+      actions: read
+      contents: read
+      checks: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for inputs ${{ needs.scope.outputs.key }}
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24.x'
+
+      - name: Fail the run when a required job was cancelled or failed
+        env:
+          REQUIRED_JOBS: >-
+            scope
+            linux-docker linux-orchestrators host-docker-budget
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          CI_EVENT_ACTION: ${{ github.event.action }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || github.ref }}
+        run: bash scripts/check-pipeline-status.sh
