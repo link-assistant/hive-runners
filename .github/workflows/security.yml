@@ -90,6 +90,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           REQUIRE_GRAPH: ${{ github.event_name != 'pull_request' && '1' || '0' }}
+          DEPENDENCY_GRAPH_STRICT: "1"
         run: |
           mode=()
           if [[ "$REQUIRE_GRAPH" == 1 ]]; then mode=(--require); fi

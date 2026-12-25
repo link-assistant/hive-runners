@@ -520,6 +520,18 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: bash scripts/preflight-credentials.sh
 
+      - name: Audit all release locks on the publishing revision
+        if: ${{ !cancelled() }}
+        env:
+          AUDIT_LEVEL: high
+          AUDIT_FIXABLE_LEVEL: moderate
+        run: |
+          status=0
+          for dir in . examples/universal-app .github/actions/artifact-transport; do
+            (cd "$dir" && AUDIT_DIR="$dir" bash "$GITHUB_WORKSPACE/scripts/run-with-budget-warning.sh" 60 "Release audit $dir" node "$GITHUB_WORKSPACE/scripts/npm-audit-report.mjs") || status=1
+          done
+          exit "$status"
+
       - name: Require independent live evidence before publishing
         if: ${{ !cancelled() }}
         run: node scripts/check-delivery.mjs --preflight
@@ -954,16 +966,23 @@ jobs:
           VERSION: ${{ needs.docker-publish-config.outputs.version }}
         run: |
           for tag in latest "${VERSION}"; do
-            if ! manifest="$(docker buildx imagetools inspect "${IMAGE}:${tag}")"; then
+            if ! manifest="$(docker buildx imagetools inspect --raw "${IMAGE}:${tag}")"; then
               echo "Unable to read back published manifest ${IMAGE}:${tag}" >&2
               exit 1
             fi
-            for platform in linux/amd64 linux/arm64; do
-              if ! grep -Eq "Platform:[[:space:]]+${platform}" <<<"${manifest}"; then
-                echo "Published manifest ${IMAGE}:${tag} is missing ${platform}" >&2
-                exit 1
-              fi
-            done
+            if ! jq -se '
+              length == 1 and (.[0] |
+                .schemaVersion == 2 and (.manifests | type == "array") and
+                ([.manifests[]
+                  | select(.annotations["vnd.docker.reference.type"] != "attestation-manifest")
+                  | select(.digest | type == "string" and test("\\S"))
+                  | select(.platform.os == "linux")
+                  | .platform.architecture]
+                | index("amd64") != null and index("arm64") != null))
+            ' <<<"$manifest" >/dev/null; then
+              echo "Published manifest ${IMAGE}:${tag} must include linux/amd64 and linux/arm64" >&2
+              exit 1
+            fi
           done
 
   # Manual Changeset PR - creates a pull request with the changeset for review

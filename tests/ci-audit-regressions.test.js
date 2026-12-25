@@ -231,3 +231,38 @@ describe('CI audit regressions', () => {
     }
   );
 });
+
+itUnless(sandboxed, noPosixShell)(
+  'audits every tracked npm lock before either release path and aggregates failures',
+  () => {
+    const paths = spawnSync('git', ['ls-files', '*package-lock.json'], {
+      encoding: 'utf8',
+    });
+    assert.equal(paths.status, 0);
+    assert.deepEqual(
+      paths.stdout.trim().split('\n').map(dirname).sort(),
+      [...roots].sort()
+    );
+    const release = readText('.github/workflows/release.yml');
+    const audit = release
+      .split(
+        '      - name: Audit all release locks on the publishing revision'
+      )[1]
+      .split('\n      - name:')[0];
+    assert.match(audit, /if: \$\{\{ !cancelled\(\) \}\}/);
+    const command = audit.split('run: |\n')[1];
+    const result = spawnSync(
+      'bash',
+      [
+        '-c',
+        `bash() { echo "$AUDIT_DIR"; test "$AUDIT_DIR" != "."; }\n${command}`,
+      ],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, GITHUB_WORKSPACE: process.cwd() },
+      }
+    );
+    assert.equal(result.status, 1);
+    assert.deepEqual(result.stdout.trim().split('\n'), roots);
+  }
+);
