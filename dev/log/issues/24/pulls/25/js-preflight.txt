@@ -1,0 +1,10 @@
+npm:
+  UNKNOWN: npm OIDC trusted publishing is not available (the job needs id-token: write)
+  FAIL: npm has no publish path: ACTIONS_ID_TOKEN_REQUEST_URL is not set and NPM_TOKEN is not set
+Docker Hub:
+  SKIP: DOCKERHUB_IMAGE is not set -- Docker publishing is disabled (scripts/check-docker-publish.mjs)
+
+Release preflight: 0 verified, 1 failed, 1 unknown
+::warning::release-preflight: npm has no publish path: ACTIONS_ID_TOKEN_REQUEST_URL is not set and NPM_TOKEN is not set
+Report mode: the failures above are advisory -- pull requests may come from forks without publishing secrets.
+status = 0

@@ -1,0 +1,94 @@
+{
+  "go": {
+    "commit": "2f3d80425b8dd850b84f365db2bf5c8fd629742d",
+    "files": 43,
+    "original": {
+      "all": {
+        "different": 15,
+        "identical": 1,
+        "local only": 768,
+        "template only": 27
+      },
+      "pipeline": {
+        "different": 10,
+        "local only": 91,
+        "template only": 20
+      }
+    },
+    "revised": {
+      "all": {
+        "different": 16,
+        "identical": 1,
+        "local only": 780,
+        "template only": 26
+      },
+      "pipeline": {
+        "different": 11,
+        "local only": 96,
+        "template only": 19
+      }
+    }
+  },
+  "js": {
+    "commit": "72a3856ce59b7c71ffcc7a791da47fc5e707deaa",
+    "files": 580,
+    "original": {
+      "all": {
+        "different": 104,
+        "identical": 459,
+        "local only": 221,
+        "template only": 17
+      },
+      "pipeline": {
+        "different": 39,
+        "identical": 59,
+        "local only": 3,
+        "template only": 7
+      }
+    },
+    "revised": {
+      "all": {
+        "different": 79,
+        "identical": 491,
+        "local only": 227,
+        "template only": 10
+      },
+      "pipeline": {
+        "different": 24,
+        "identical": 78,
+        "local only": 5,
+        "template only": 3
+      }
+    }
+  },
+  "python": {
+    "commit": "d22a817e26884b15314a2244057d44caa358c09f",
+    "files": 355,
+    "original": {
+      "all": {
+        "different": 21,
+        "identical": 2,
+        "local only": 761,
+        "template only": 332
+      },
+      "pipeline": {
+        "different": 16,
+        "local only": 85,
+        "template only": 46
+      }
+    },
+    "revised": {
+      "all": {
+        "different": 22,
+        "identical": 2,
+        "local only": 773,
+        "template only": 331
+      },
+      "pipeline": {
+        "different": 17,
+        "local only": 90,
+        "template only": 45
+      }
+    }
+  }
+}

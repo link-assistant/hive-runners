@@ -1,0 +1,18 @@
+{"run": "50491395399", "line": 150, "level": "error", "message": "GitHub Pages is not enabled for link-assistant/hive-runners, so the example app cannot deploy. A maintainer must act: Open https://github.com/link-assistant/hive-runners/settings/pages and set Build and deployment -> Source to GitHub Actions, then re-run this workflow."}
+{"run": "50491395399", "line": 151, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50491395399", "line": 1443, "level": "notice", "message": "Preview images are already up to date."}
+{"run": "50491395399", "line": 1680, "level": "error", "message": "Failing jobs: pages-check"}
+{"run": "50491395399", "line": 1681, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50491395484", "line": 158, "level": "error", "message": "release-preflight: npm rejected the OIDC exchange for @link-assistant/hive-runners (404): add a trusted publisher for link-assistant/hive-runners, workflow release.yml, at https://www.npmjs.com/package/@link-assistant/hive-runners/access"}
+{"run": "50491395484", "line": 159, "level": "error", "message": "release-preflight: refusing to release with 1 refused credential(s)"}
+{"run": "50491395484", "line": 160, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50491395484", "line": 184, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50491395484", "line": 9980, "level": "error", "message": "Failing jobs: release-preflight"}
+{"run": "50491395484", "line": 9981, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50491395484", "line": 10005, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50826656260", "line": 3110, "level": "error", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents."}
+{"run": "50826656260", "line": 3111, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "50826656260", "line": 5595, "level": "error", "message": "Failing jobs: dependency-graph"}
+{"run": "50826656260", "line": 5596, "level": "error", "message": "Process completed with exit code 1."}
+{"run": "51827512083", "line": 166, "level": "notice", "message": "GitHub denied dependency comparison for link-assistant/hive-runners without identifying the cause. A repository administrator should verify that \"Dependency graph\" is enabled at https://github.com/link-assistant/hive-runners/settings/security_analysis and that the workflow token can read repository contents. Skipping dependency review for this pull request."}
+{"run": "51827512083", "line": 5328, "level": "warning", "message": "GHSA-2gwh-2hvc-7qgh [moderate] @actions/glob globEscape is vulnerable to inefficient regular expression complexity in @actions/glob@>=0.5.0 <=0.7.0; no non-breaking fix available; accepted, this job fails at high. https://github.com/advisories/GHSA-2gwh-2hvc-7qgh"}

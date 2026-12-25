@@ -1,0 +1,9 @@
+PyPI:
+  FAIL: no OIDC token available: ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN are unset -- the job needs id-token: write, and pypa/gh-action-pypi-publish would fail to authenticate
+Docker Hub:
+  SKIP: DOCKERHUB_IMAGE is not set -- Docker publishing is disabled (the release workflow disables it with the same condition)
+
+Release preflight: 0 verified, 1 failed, 0 unknown
+::warning::release-preflight: no OIDC token available: ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN are unset -- the job needs id-token: write, and pypa/gh-action-pypi-publish would fail to authenticate
+Report mode: the failures above are advisory -- pull requests may come from forks without publishing secrets.
+status = 0

@@ -1,0 +1,58 @@
+# CI investigation for [issue 24](https://github.com/link-assistant/hive-runners/issues/24) and [PR 25](https://github.com/link-assistant/hive-runners/pull/25)
+
+## Evidence and sequence
+
+The issue lists eight runs. Five succeeded and three failed. Each numbered JSON file has run metadata and the corresponding gzip contains the output of `gh run view RUN --repo link-assistant/hive-runners --log`. Line numbers below refer to the decompressed files. See [annotations.jsonl](annotations.jsonl) for the error, warning and notice index. Timestamps are UTC in December 2026.
+
+| Date and time | Run | Observation |
+| --- | --- | --- |
+| 04 21:57:26 | 47433559295 | Mixed-language example passed on a30671d. This is older coverage. |
+| 19 13:10:27 | 50491395399 | After #23 landed on 68b32e4, Pages discovery failed at lines 150–151. Preview images were current (1443). Web and desktop builds succeeded. Status propagated pages-check (1680). |
+| 19 13:10:27 | 50491395478 | All 13 local worker jobs passed. |
+| 19 13:10:27 | 50491395484 | Release preflight had no token (146), attempted OIDC (152) and got 404 (158–160). Delivery also failed (169–184). Pipeline Status reported the failures at 9980–10005. |
+| 19 13:10:27 | 50491395553 | Workflow checks passed. |
+| 21 13:57:23 | 50816415348 | Broken Link Checker passed. |
+| 21 14:50:31 | 50826656260 | Scheduled Security got Forbidden (3109–3111) for dependency comparison. Audits and CodeQL succeeded. The gate propagated the comparison failure (5595–5596). |
+| 21 14:52:45 | 50827079562 | Rerun workflow passed. No evidence of a runner acquisition failure causing any of the three failures. |
+| 25 18:12:46 and 18:14:06 | issue.json and pr.json | Issue opened, then draft PR. Initial comment, review and sub-issue lists were empty. |
+| 25 18:14:10 | 51827512062 and 51827512083 | Draft 847967f changed only a placeholder. Several jobs skipped. Security recorded the same denial as a PR notice (166) and a moderate advisory (5328). A green draft did not prove a release was possible. |
+
+## Diagnosis and recovery
+
+1. **Pages**. [Repository metadata](repository.json) reports `has_pages: false` and [Pages discovery](pages.json) returned 404. Enable Pages in Settings with GitHub Actions as source, confirm `gh api repos/link-assistant/hive-runners/pages` returns the Actions build type, then verify the next authorized default-branch deployment. Keep PR builds independent. Retry transient reads only. [GitHub's API](https://docs.github.com/en/rest/pages/pages) describes a unique build version. Retain the artifact-specific identity for recovery. The failure preceded deployment, so it provides no evidence against that identity.
+2. **npm**. The package exists (registry version 0.11.31). The exchange failed for the workflow identity. The response does not identify which publisher field is missing or mismatched. Configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) on @link-assistant/hive-runners for GitHub Actions, link-assistant/hive-runners, release.yml and the matching environment and direct publish permission. Recheck on an authorized run without a token. Exchange alone cannot prove permission to publish. Use `PREFLIGHT_VERBOSE=1` for status diagnostics. Never log credentials.
+3. **Delivery**. The [delivery ledger](../../../22/pulls/23/delivery.md) has 14 external checks. Preflight requires 12 before release. Only 9.publisher and 19.publish can be produced by publication. Complete and record the required checks in the ledger with the specified reports. PRs validate the ledger and evidence format. Default-branch status still requires every item. No release or deployment was performed to manufacture evidence.
+4. **Dependency review**. Repeating `gh api repos/link-assistant/hive-runners/dependency-graph/compare/BASE...HEAD` with commit IDs for identical, adjacent and PR revisions returned the same generic [403](graph.json) even with repository admin access. SBOM returned 404. The service refused access. The exact setting or service-side cause remains unknown. Check dependency graph enablement, organization policy and [Contents read access](https://docs.github.com/en/rest/dependency-graph/dependency-review). Repeat until the endpoint returns a valid array. If still denied, run with `DEPENDENCY_GRAPH_DEBUG=1` and contact GitHub support with the request details. A PR notice explicitly identifies unavailable access. Main fails with instructions. Malformed successful responses cannot pass as empty comparisons.
+5. **Advisory**. [GHSA-2gwh-2hvc-7qgh](https://github.com/advisories/GHSA-2gwh-2hvc-7qgh) affected @actions/glob 0.7.0 with no compatible patched version in the audit. The historical main audits predated the observed warning. Compare [before](artifact-transport-before.json) and [after](artifact-transport-after.json). Use pinned [minimatch](https://github.com/isaacs/minimatch) with [Node filesystem traversal](https://nodejs.org/api/fs.html) to retain archive layout, exclusions, hidden-file rules and symlink handling. Audit all three locks before release, including when publisher checks fail.
+
+## Requirements and regression coverage
+
+| Request or risk | Plan implemented in this PR | Verification |
+| --- | --- | --- |
+| Examine every listed run, including successes | Keep all eight logs plus the two draft logs, metadata and annotations. Separate primary failures from status propagation. | Inspect the lines above with gzip -dc and sed. Compare with the PR checks on the implementation SHA. |
+| Eliminate false passes and false failures in job handling | Reject missing, malformed and empty job evidence, cover seven gates, retain cancellation policy. Verify acquisition annotations and independent errors before rerunning. | Pipeline status, workflow policy, coverage and rerun tests |
+| Check release and deployment evidence | Reject invalid explicit modes, verify both Docker tags, distinguish cleanup from write failures, validate archive and package reports, verify public GitHub releases and parentage on recovery. Avoid repeating uncertain writes. | Credential, Pages, artifact, tarball and release fixture tests |
+| Keep security results meaningful | Validate graph schema, audit the release revision, inspect CodeQL logs and correlate hosted analysis by SARIF ID and revision where upload is supported. Keep local checks for forks and Dependabot. Scan compressed evidence even for documentation changes. | Graph fixtures, CodeQL fixtures, secret scanning, lock audits and hosted Security |
+| Avoid misleading link and infrastructure failures | Recheck exact URLs with GET, retain duplicate handling, avoid dismissing fragment errors. Bound install retries and share compatible downloads. | Link, install, reliability and timeout tests |
+| Compare entire trees, reuse applicable behavior across languages and report shared faults | Inventory every path, adapt JS scripts and Python tooling, inspect Go workflow policy and file upstream reproductions. | Pinned comparison and reports below |
+| Follow the referenced practices in one PR | Keep changeset, tests, evidence and workflow changes together. Require external actions only where they are actually needed. | Local checks and PR workflows, then separate authorized main verification |
+
+### Full tree comparison
+
+From the repository root run `python3 experiments/issue24-compare.py JS_CHECKOUT PYTHON_CHECKOUT GO_CHECKOUT` with the pinned commits available. [trees.jsonl.gz](trees.jsonl.gz) records file mode and Git object for the union of paths including tests, scripts and dotfiles. Null means absent. The comparison excludes this evidence directory from its own input. [comparison.json](comparison.json) includes both original (784 files) and revised counts. Identity measures bytes and mode. Different paths also need a functional comparison.
+
+| Template snapshot | All files identical / different / template only / local only after changes | .github and scripts in the same order |
+| --- | --- | --- |
+| [JavaScript](https://github.com/link-foundation/js-ai-driven-development-pipeline-template/tree/72a3856ce59b7c71ffcc7a791da47fc5e707deaa) | 491 / 79 / 10 / 227 | 78 / 24 / 3 / 5 |
+| [Python](https://github.com/link-foundation/python-ai-driven-development-pipeline-template/tree/d22a817e26884b15314a2244057d44caa358c09f) | 2 / 22 / 331 / 773 | 0 / 17 / 45 / 90 |
+| [Go](https://github.com/link-foundation/go-ai-driven-development-pipeline-template/tree/2f3d80425b8dd850b84f365db2bf5c8fd629742d) | 1 / 16 / 26 / 780 | 0 / 11 / 19 / 96 |
+
+- JavaScript is the package and release target. Identical pipeline files increased from 59 to 78. Preserve worker isolation, delivery checks, package-specific tests and example builds. Integrate lock audit into Security and release preflight. Omit the duplicate audit workflow, accepted-findings file and scope reduction script to keep full coverage.
+- Python scripts get Ruff error checks and a Python CodeQL analysis. There is no Python distribution to publish. The sole Go source is archived research under dev/log/issues/22. There is no Go module. Apply shared workflow and gate lessons without adding unrelated release systems. Keep ShellCheck, image, web, documentation and worker checks. The mixed-language example remains opt-in. No Rust pipeline or port was added.
+- [Best practices](https://github.com/link-assistant/hive-mind/blob/main/docs/CI-CD-BEST-PRACTICES.md) reviewed at blob e60a560ebc549052454b552c0737baa093216922. Sections 1–5 map to change detection, line limits, formatting, lint and early validation. Sections 6–10 map to changesets, merge-result checks, hooks, release automation and concurrency. Sections 11–15 map to secret scanning, required docs and links, native architecture jobs, workflow lint and lock audits. Sections 16–17 map to credential preflight and distinguishing external availability from missing or invalid evidence.
+
+### Upstream checks
+
+The report JSON files record [JavaScript #385](https://github.com/link-foundation/js-ai-driven-development-pipeline-template/issues/385), [Python #222](https://github.com/link-foundation/python-ai-driven-development-pipeline-template/issues/222) and [Go #36](https://github.com/link-foundation/go-ai-driven-development-pipeline-template/issues/36). The first two accepted a misspelled preflight mode. The third could hide an independent gate failure during retry classification. The reports include reproductions, workarounds and suggested fixes.
+
+See the recent issue snapshots and existing-reports.jsonl.gz for previous reports. These include JS #379 (glob), #384 (empty needs), #372 (graph), #328 (audit), #323 (publisher), #378 (runner), #381 (links), #383 (CodeQL), Python #221, #210 and #220, and Go #23. Avoid duplicate reports. JS #377 concerns a different possible Pages 404. No service bug is established by the local access denials.
