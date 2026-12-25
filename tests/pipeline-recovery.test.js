@@ -18,17 +18,21 @@ it('batches complete named archive members', () => {
   batch.flush();
   assert.deepEqual(inputs, ['\na\n123\nb\n123', '\nc\n123']);
 });
-it('keeps individual Actions updates and isolates pinned pipx storage', () => {
+it('keeps individual Actions updates and isolates the pinned pedantic audit', () => {
   const actions = parse(read('.github/dependabot.yml')).updates.find(
     (x) => x['package-ecosystem'] === 'github-actions'
   );
   assert.equal(actions.groups, undefined);
   const step = parse(
     read('.github/workflows/workflows.yml')
-  ).jobs.zizmor.steps.find((x) => x.run?.includes('pipx run zizmor==1.30.1'));
-  for (const key of ['PIPX_HOME', 'PIPX_SHARED_LIBS', 'PIPX_BIN_DIR']) {
-    assert.ok(step.env[key].startsWith('${{ runner.temp }}/'));
-  }
+  ).jobs.zizmor.steps.find((x) => x.run?.includes('--persona pedantic'));
+  assert.doesNotMatch(step.run, /\bpipx\s+run\b/);
+  assert.match(step.run, /python3 -m venv "\$RUNNER_TEMP\/zizmor-venv"/);
+  assert.match(
+    step.run,
+    /"\$RUNNER_TEMP\/zizmor-venv\/bin\/pip" install .*zizmor==1\.30\.1/
+  );
+  assert.match(step.run, /"\$RUNNER_TEMP\/zizmor-venv\/bin\/zizmor" --config/);
 });
 it('retries incomplete Bun setup once with the same version and checks the executable', () => {
   const steps = parse(read('.github/actions/setup-bun/action.yml')).runs.steps;
@@ -104,26 +108,26 @@ itUnless(sandboxed, noPosixShell)(
     try {
       const step = parse(
         read('.github/workflows/workflows.yml')
-      ).jobs.zizmor.steps.find((x) => x.run?.includes('pipx run'));
+      ).jobs.zizmor.steps.find((x) => x.run?.includes('--persona pedantic'));
       writeFileSync(
-        join(dir, 'pipx'),
+        join(dir, 'python3'),
         `#!/bin/sh
 set -eu
-mkdir -p "$PIPX_HOME" "$PIPX_SHARED_LIBS" "$PIPX_BIN_DIR"
-test "$2" = zizmor==1.30.1
-exit 13
+test "$1 $2 $3" = "-m venv $RUNNER_TEMP/zizmor-venv"
+mkdir -p "$3/bin"
+printf '%s\\n' '#!/bin/sh' 'test "$1" = install' > "$3/bin/pip"
+printf '%s\\n' '#!/bin/sh' 'exit 13' > "$3/bin/zizmor"
+chmod +x "$3/bin/pip" "$3/bin/zizmor"
 `,
         { mode: 0o755 }
       );
       const env = {
         ...process.env,
         PATH: `${dir}:${process.env.PATH}`,
+        RUNNER_TEMP: dir,
         BUDGET_POLL_SECONDS: '0.1',
       };
-      for (const key of ['PIPX_HOME', 'PIPX_SHARED_LIBS', 'PIPX_BIN_DIR']) {
-        env[key] = step.env[key].replace('${{ runner.temp }}', dir);
-      }
-      assert.equal(spawnSync('bash', ['-c', step.run], { env }).status, 13);
+      assert.equal(spawnSync('bash', ['-ec', step.run], { env }).status, 13);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
