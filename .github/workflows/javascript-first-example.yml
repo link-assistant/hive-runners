@@ -28,6 +28,8 @@ env:
 
 jobs:
   javascript-first:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     uses: ./.github/workflows/javascript-first-gate.yml
     with:
       # Reference integration: the Rust jobs below are installed with the gate.
@@ -151,6 +153,14 @@ jobs:
           path: examples/javascript-first/generated/
           if-no-files-found: error
 
+  scope:
+    uses: ./.github/workflows/ci-scope.yml
+    permissions:
+      actions: read
+      contents: read
+    with:
+      workflow: javascript-first-example.yml
+
   pipeline-status:
     name: Pipeline Status
     runs-on: ubuntu-24.04
@@ -162,8 +172,9 @@ jobs:
     # implicit "every dependency succeeded" condition and is skipped in
     # exactly the runs it exists to report.
     if: >-
-      !cancelled()
+      !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.skip != 'true')
     needs:
+      - scope
       - javascript-first
       - rust-check
       - rust-build
@@ -182,7 +193,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
+      - name: Setup Node.js for inputs ${{ needs.scope.outputs.key }}
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
@@ -190,6 +201,7 @@ jobs:
       - name: Fail the run when a required job was cancelled or failed
         env:
           REQUIRED_JOBS: >-
+            scope
             javascript-first rust-check rust-build rust-test rust-package rust-container rust-publish
           NEEDS_JSON: ${{ toJSON(needs) }}
           CI_EVENT_ACTION: ${{ github.event.action }}

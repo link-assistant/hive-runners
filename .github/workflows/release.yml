@@ -57,7 +57,12 @@ jobs:
       group: check-${{ github.workflow }}-${{ github.ref }}-detect-changes-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && 'sync') || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     if: github.event_name != 'workflow_dispatch'
+    permissions:
+      actions: read
+      contents: read
     outputs:
+      skip: ${{ steps.plan.outputs.skip }}
+      key: ${{ steps.plan.outputs.key }}
       js-changed: ${{ steps.changes.outputs.js-changed }}
       files-changed: ${{ steps.changes.outputs.files-changed }}
       docs-changed: ${{ steps.changes.outputs.docs-changed }}
@@ -68,7 +73,15 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Identify changed inputs
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_WORKFLOW: release.yml
+        run: node scripts/plan-ci.mjs
+
       - name: Detect changes
+        if: steps.plan.outputs.skip != 'true'
         id: changes
         env:
           GITHUB_BEFORE_SHA: ${{ github.event.before }}
@@ -151,7 +164,8 @@ jobs:
     concurrency:
       group: check-${{ github.workflow }}-${{ github.ref }}-version-check-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && 'sync') || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
-    if: github.event_name == 'pull_request'
+    needs: [detect-changes]
+    if: github.event_name == 'pull_request' && needs.detect-changes.outputs.skip != 'true'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -513,8 +527,10 @@ jobs:
   # attempted write: a refused credential fails the run seconds in instead
   # of surfacing as a registry error after the matrix.
   release-preflight:
+    needs: [detect-changes]
     # A pull request executes its own code and has no need for publish credentials.
     if: >-
+      !cancelled() && needs.detect-changes.outputs.skip != 'true' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
         (github.event_name == 'workflow_dispatch' && github.event.inputs.release_mode == 'instant'))
@@ -1108,7 +1124,7 @@ jobs:
       group: check-${{ github.workflow }}-${{ github.ref }}-pipeline-status-${{ (github.event_name == 'pull_request' && github.event.action == 'synchronize' && 'sync') || github.run_id }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action == 'synchronize' }}
     if: >-
-      !cancelled()
+      !cancelled() && (needs.detect-changes.result != 'success' || needs.detect-changes.outputs.skip != 'true')
     needs:
       - detect-changes
       - test-compilation
@@ -1137,7 +1153,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
+      - name: Setup Node.js for inputs ${{ needs.detect-changes.outputs.key }}
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'

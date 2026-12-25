@@ -49,6 +49,8 @@ env:
 
 jobs:
   actionlint:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     name: actionlint
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -77,6 +79,8 @@ jobs:
           args: -color -ignore "unexpected key .queue. for .concurrency. section"
 
   shellcheck:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     name: ShellCheck
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -99,6 +103,8 @@ jobs:
   # the gate reports success. This derives the requirement from the
   # workflow itself.
   status-gate-coverage:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     name: Status Gate Coverage
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -127,6 +133,8 @@ jobs:
           .github/workflows/javascript-first-example.yml
 
   zizmor:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     name: zizmor
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -182,6 +190,8 @@ jobs:
             .
 
   artifact-roundtrip:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     name: Artifact Transport Regression
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -252,6 +262,14 @@ jobs:
           tar -xf "$RUNNER_TEMP/pages-downloaded/artifact.tar" -C "$RUNNER_TEMP/pages-unpacked"
           diff -r "$RUNNER_TEMP/pages-evidence" "$RUNNER_TEMP/pages-unpacked"
 
+  scope:
+    uses: ./.github/workflows/ci-scope.yml
+    permissions:
+      actions: read
+      contents: read
+    with:
+      workflow: workflows.yml
+
   # Terminal status gate: runs even when the jobs above fail or are
   # cancelled, and turns a `timeout-minutes` kill (reported as cancelled)
   # into a red run. needs is derived and checked by the
@@ -267,8 +285,9 @@ jobs:
     # implicit "every dependency succeeded" condition and is skipped in
     # exactly the runs it exists to report.
     if: >-
-      !cancelled()
+      !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.skip != 'true')
     needs:
+      - scope
       - actionlint
       - status-gate-coverage
       - zizmor
@@ -285,7 +304,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
+      - name: Setup Node.js for inputs ${{ needs.scope.outputs.key }}
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
@@ -293,6 +312,7 @@ jobs:
       - name: Fail the run when a required job was cancelled or failed
         env:
           REQUIRED_JOBS: >-
+            scope
             actionlint status-gate-coverage zizmor shellcheck artifact-roundtrip
           NEEDS_JSON: ${{ toJSON(needs) }}
           CI_EVENT_ACTION: ${{ github.event.action }}

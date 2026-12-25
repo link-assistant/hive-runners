@@ -38,7 +38,9 @@ env:
 
 jobs:
   linux-docker:
-    name: Linux Docker limits (${{ matrix.os }})
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
+    name: Linux Docker limits
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -61,7 +63,9 @@ jobs:
         run: bash scripts/run-with-budget-warning.sh 150 "Bounded Linux Docker worker probes" node experiments/local-workers/linux-docker.mjs
 
   linux-orchestrators:
-    name: Linux worker placement (${{ matrix.backend }}, ${{ matrix.os }})
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
+    name: Linux worker placement
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -132,6 +136,8 @@ jobs:
         run: bash scripts/run-with-budget-warning.sh 270 "Bounded Linux orchestrator probes" node experiments/local-workers/linux-orchestrators.mjs "$SMOKE_BACKEND"
 
   host-docker-budget:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     name: Host Docker services and live systemd budget
     runs-on: ubuntu-24.04
     timeout-minutes: 6
@@ -151,6 +157,14 @@ jobs:
         shell: bash
         run: bash scripts/run-with-budget-warning.sh 180 "Bounded host Docker and systemd probe" bash experiments/local-workers/host-docker-budget.sh
 
+  scope:
+    uses: ./.github/workflows/ci-scope.yml
+    permissions:
+      actions: read
+      contents: read
+    with:
+      workflow: local-workers.yml
+
   pipeline-status:
     name: Pipeline Status
     runs-on: ubuntu-24.04
@@ -162,8 +176,9 @@ jobs:
     # implicit "every dependency succeeded" condition and is skipped in
     # exactly the runs it exists to report.
     if: >-
-      !cancelled()
+      !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.skip != 'true')
     needs:
+      - scope
       - linux-docker
       - linux-orchestrators
       - host-docker-budget
@@ -178,7 +193,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
+      - name: Setup Node.js for inputs ${{ needs.scope.outputs.key }}
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
@@ -186,6 +201,7 @@ jobs:
       - name: Fail the run when a required job was cancelled or failed
         env:
           REQUIRED_JOBS: >-
+            scope
             linux-docker linux-orchestrators host-docker-budget
           NEEDS_JSON: ${{ toJSON(needs) }}
           CI_EVENT_ACTION: ${{ github.event.action }}

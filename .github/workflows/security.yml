@@ -22,7 +22,9 @@ env:
 
 jobs:
   codeql:
-    name: CodeQL (${{ matrix.language }})
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
+    name: CodeQL
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -93,6 +95,8 @@ jobs:
           if-no-files-found: error
 
   dependency-graph:
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
     name: Dependency Graph Prerequisite
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -147,7 +151,9 @@ jobs:
           comment-summary-in-pr: on-failure
 
   npm-audit:
-    name: Audit npm lock (${{ matrix.directory }})
+    needs: [scope]
+    if: needs.scope.outputs.skip != 'true'
+    name: Audit npm lock
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
@@ -187,6 +193,14 @@ jobs:
           DEPRECATED_FAIL: ${{ github.event_name == 'schedule' && 'true' || 'false' }}
         run: bash "$GITHUB_WORKSPACE/scripts/run-with-budget-warning.sh" 120 "Live npm deprecation check" node "$GITHUB_WORKSPACE/scripts/check-deprecated-packages.mjs" package-lock.json
 
+  scope:
+    uses: ./.github/workflows/ci-scope.yml
+    permissions:
+      actions: read
+      contents: read
+    with:
+      workflow: security.yml
+
   # Terminal status gate: runs even when the jobs above fail or are
   # cancelled, and turns a `timeout-minutes` kill (reported as cancelled)
   # into a red run. needs is derived and checked by the status-gate-coverage
@@ -202,8 +216,9 @@ jobs:
     # implicit "every dependency succeeded" condition and is skipped in
     # exactly the runs it exists to report.
     if: >-
-      !cancelled()
+      !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.skip != 'true')
     needs:
+      - scope
       - codeql
       - dependency-review
       - dependency-graph
@@ -219,7 +234,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Setup Node.js
+      - name: Setup Node.js for inputs ${{ needs.scope.outputs.key }}
         uses: actions/setup-node@v7
         with:
           node-version: '24.x'
@@ -227,6 +242,7 @@ jobs:
       - name: Fail the run when a required job was cancelled or failed
         env:
           REQUIRED_JOBS: >-
+            scope
             codeql dependency-graph npm-audit
             ${{ github.event_name == 'pull_request' && needs.dependency-graph.outputs.enabled == 'true' && 'dependency-review' || '' }}
           NEEDS_JSON: ${{ toJSON(needs) }}
