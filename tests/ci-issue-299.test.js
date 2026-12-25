@@ -99,6 +99,17 @@ describe('npm tarball size and permanent failures', () => {
       /Largest files: "binary" \(200 bytes unpacked\), "small.js"/
     );
   });
+  it('accepts an npm 12 name-keyed report and rejects oversize files in it', () => {
+    const [report] = pack(MAX_TARBALL_BYTES);
+    assert.deepEqual(validatePackReport({ example: report }), [report]);
+    assert.throws(
+      () =>
+        validatePackReport({
+          example: { ...report, size: MAX_TARBALL_BYTES + 1 },
+        }),
+      /exceeds budget/
+    );
+  });
   for (const report of [
     null,
     [],

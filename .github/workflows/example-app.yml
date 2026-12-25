@@ -378,7 +378,7 @@ jobs:
       - name: Regenerate preview images
         id: regenerate
         env:
-          PREVIEW_APP_INSTALLED: "1"
+          PREVIEW_APP_INSTALLED: '1'
         run: node scripts/update-preview-images.mjs
 
       - name: Detect drift
