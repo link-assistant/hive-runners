@@ -51,7 +51,7 @@ jobs:
         if: matrix.language == 'python'
         uses: actions/setup-python@v7.1.0
         with:
-          python-version: '3.14.10'
+          python-version: '3.15.3'
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v4
@@ -171,7 +171,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26.15.1
 
       # Every advisory is annotated and listed in the step summary; only
       # `high` and above fail pull requests, so a moderate advisory with no
@@ -237,7 +237,7 @@ jobs:
       - name: Setup Node.js for inputs ${{ needs.scope.outputs.key }}
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
 
       - name: Fail the run when a required job was cancelled or failed
         env:

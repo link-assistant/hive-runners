@@ -188,7 +188,7 @@ function clusterSettings(pool, platform, capacity) {
     runnerImage: match(
       pool.runnerImage ??
         (platform === 'gitlab'
-          ? 'alpine:3.23'
+          ? 'alpine:3.25.1'
           : 'ghcr.io/actions/actions-runner:latest'),
       /^[a-z0-9][a-zA-Z0-9./:_@-]{0,254}$/,
       'runner image'
@@ -325,7 +325,7 @@ function gitlabSettings(pool) {
             'GitLab runner ID'
           ),
     gitlabChartVersion: match(
-      pool.gitlabChartVersion ?? '0.95.0',
+      pool.gitlabChartVersion ?? '0.96.0',
       version,
       'GitLab Runner chart version'
     ),

@@ -98,7 +98,7 @@ jobs:
       - name: Check standalone shell scripts and hooks
         run: |
           python3 -m venv "$RUNNER_TEMP/shellcheck-venv"
-          bash scripts/run-with-budget-warning.sh 120 "ShellCheck install" "$RUNNER_TEMP/shellcheck-venv/bin/pip" install --quiet --disable-pip-version-check shellcheck-py==0.11.0.1 ruff==0.17.8
+          bash scripts/run-with-budget-warning.sh 120 "ShellCheck install" "$RUNNER_TEMP/shellcheck-venv/bin/pip" install --quiet --disable-pip-version-check shellcheck-py==0.12.0.1 ruff==0.17.8
           git ls-files -z '*.py' | xargs -0 -r "$RUNNER_TEMP/shellcheck-venv/bin/ruff" check --select E9,F63,F7,F82
           git ls-files -z '*.sh' '.husky/*' | xargs -0 "$RUNNER_TEMP/shellcheck-venv/bin/shellcheck"
 
@@ -209,7 +209,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
 
       - name: Install pinned artifact dependencies
         run: bash scripts/run-with-budget-warning.sh 100 "Artifact SDK fixture install" npm ci --prefix .github/actions/artifact-transport --ignore-scripts --no-audit --no-fund
@@ -311,7 +311,7 @@ jobs:
       - name: Setup Node.js for inputs ${{ needs.scope.outputs.key }}
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
 
       - name: Fail the run when a required job was cancelled or failed
         env:

@@ -116,7 +116,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - name: Check tracked JavaScript syntax
@@ -204,7 +204,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - uses: ./.github/actions/root-cache
@@ -272,11 +272,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - name: Check for secrets
-        run: bash scripts/run-with-budget-warning.sh 150 "Secretlint scan" npx --yes -p secretlint@14.0.0 node scripts/check-secrets.mjs
+        run: bash scripts/run-with-budget-warning.sh 150 "Secretlint scan" npx --yes -p secretlint@15.3.0 node scripts/check-secrets.mjs
 
       - uses: ./.github/actions/root-cache
         id: root-cache
@@ -372,13 +372,13 @@ jobs:
         run: bash scripts/simulate-fresh-merge.sh
 
       # Every runtime leg also exercises native Node fixtures (Changesets,
-      # pipeline scripts and the Pages adapter), so each leg pins Node 24 and
+      # pipeline scripts and the Pages adapter), so each leg pins Node 26.15.1 and
       # installs the owning locks explicitly instead of relying on packages
       # another runtime happened to resolve.
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - uses: ./.github/actions/root-cache
@@ -399,7 +399,7 @@ jobs:
         if: matrix.runtime == 'bun'
         uses: ./.github/actions/setup-bun
         with:
-          bun-version: '1.x'
+          bun-version: '1.5.0'
 
       - name: Run tests (Bun)
         if: matrix.runtime == 'bun'
@@ -415,7 +415,7 @@ jobs:
         if: matrix.runtime == 'deno'
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
-          deno-version: v2.x
+          deno-version: v2.9.10
 
       # Resolve Deno's own frozen module graph before the timed suite, as npm
       # ci does for the other runtimes. --no-run executes no test assertions,
@@ -633,7 +633,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
 
@@ -780,7 +780,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
           registry-url: 'https://registry.npmjs.org'
 
@@ -1066,7 +1066,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - uses: ./.github/actions/root-cache
@@ -1157,7 +1157,7 @@ jobs:
       - name: Setup Node.js for inputs ${{ needs.detect-changes.outputs.key }}
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
           package-manager-cache: false
 
       - name: Fail the run when a required job was cancelled or failed

@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim
+FROM node:26.15.1-trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ansible-core ca-certificates gh openssh-client \
     && rm -rf /var/lib/apt/lists/* \

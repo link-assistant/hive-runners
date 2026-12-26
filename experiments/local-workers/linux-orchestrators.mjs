@@ -113,7 +113,7 @@ async function distributedSwarm(directory) {
   const nodes = [`${network}-manager`, `${network}-worker`];
   const [managerName, workerName] = nodes;
   const dind =
-    'docker:28.5.2-dind@sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac';
+    'docker:29.10.2-dind@sha256:2e5afaf0dca61bfd7da2939d4d446772b9fdcd2f9da0d18a4613d4a454dfb30c';
   const inside = (node, args) => docker(['exec', node, 'docker', ...args]);
   const manager = (args) => inside(managerName, args);
   const archive = join(directory, 'image.tar');
@@ -211,7 +211,7 @@ async function kind(directory) {
       '--wait',
       '60s',
       '--image',
-      'kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f',
+      'kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5',
     ]);
     await kindCmd(['load', 'docker-image', image, '--name', cluster]);
     await kubectl([
@@ -252,7 +252,7 @@ async function minikube(directory) {
       '--listen-address=127.0.0.1',
       '--cpus=2',
       '--memory=2500',
-      '--kubernetes-version=v1.35.0',
+      '--kubernetes-version=v1.37.4',
     ]);
     await minikubeCmd(['image', 'load', image]);
     await kubeWorkers(directory, kubectl, 1, 'Minikube');
@@ -278,7 +278,7 @@ async function k3s(directory) {
       '--timeout=90s',
       '--agents=2',
       '--api-port=127.0.0.1:6550',
-      '--image=rancher/k3s:v1.35.0-k3s1@sha256:10464930d9bad0c06aef9830e84cd4019c24ed44d5eab594efb7416119097248',
+      '--image=rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a',
       '--k3s-arg=--disable=traefik,servicelb,metrics-server@server:0',
     ]);
     await writeFile(kubeconfig, await k3dCmd(['kubeconfig', 'get', cluster]), {

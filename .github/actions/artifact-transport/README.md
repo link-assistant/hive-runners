@@ -8,7 +8,7 @@ glob 10.5.0 with glob 14.0.6, which preserves the only API it uses,
 
 Downloads use the SDK's documented `skipDecompress` option and pass the digest
 recorded at upload time as `expectedHash`, so the SDK still verifies every
-downloaded archive. `zip.js` 2.24.0 then extracts it. The SDK's own reader,
+downloaded archive. `zip.js` 2.29.0 then extracts it. The SDK's own reader,
 unzip-stream, constructs deprecated `Buffer` instances; zip.js has no runtime
 dependencies and supports ZIP64 and streamed decompression.
 

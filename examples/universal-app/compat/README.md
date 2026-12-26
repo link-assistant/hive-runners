@@ -2,7 +2,7 @@
 
 ## Archive adapter inventory
 
-The scoped `tar` override uses patched tar 8.1.2 instead of vulnerable tar 7.
+The scoped `tar` override uses patched tar 8.2.1 instead of vulnerable tar 7.
 The native adapter in `tar/index.cjs` supports every call in the locked consumers:
 
 | Consumer                                        | Supported contract                                                                                   | Verification                                                                                                                    |
@@ -25,14 +25,14 @@ probe in CI. It uses finite local files and no downloads or native compilation.
 The three-entry chained-symlink fixture in `experiments/tar-symlink-probe.mjs`
 fails against the previous tar 7.5.22 and verifies tar 8 refuses the escaping link.
 
-Development and packaging use Node.js 24, as documented in CONTRIBUTING.md.
+Development and packaging use Node.js 26.15.1, as documented in CONTRIBUTING.md.
 The scoped overrides in `../package.json` retain electron-builder and
 electron-winstaller while removing their deprecated glob 7, inflight and
 rimraf 2 dependency chains.
 
-`@electron/asar` 4.3.1 is a released ESM implementation. app-builder-lib loads
+`@electron/asar` 4.3.4 is a released ESM implementation. app-builder-lib loads
 it through a dynamic import, and electron-winstaller loads it through
-`require()`, which Node 24 supports for ESM. The desktop probe
+`require()`, which Node 26.15.1 supports for ESM. The desktop probe
 (`scripts/check-desktop-compat.mjs`) runs the actual builder's
 `createPackageFromStreams` call, packed/unpacked byte reads, archive metadata
 checks and the electron-winstaller import. CI also packages the application on

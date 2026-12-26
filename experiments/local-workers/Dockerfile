@@ -1,4 +1,4 @@
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS builder
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS builder
 RUN set -eu; \
     case "$(uname -m)" in \
       x86_64) arch=x64; hash=9573bb2233aab0f9ea7647d5cca9726113cc1768de61d66b17267f4db84488f6 ;; \
@@ -9,6 +9,6 @@ RUN set -eu; \
     echo "$hash  /builder.tgz" | sha256sum -c -; \
     tar -xzf /builder.tgz package/bin/esbuild
 
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 COPY --from=builder --chmod=0555 /package/bin/esbuild /opt/esbuild
 COPY --chmod=0555 pressure.sh /opt/hive-worker

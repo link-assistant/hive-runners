@@ -2,7 +2,7 @@
 
 ## Development Workflow
 
-Use Node.js 24 with npm 10.9 or newer for development and release tooling.
+Use Node.js 26.15.1 with npm 12.2.3 or newer for development and release tooling.
 Changesets 3 requires a supported Node.js 22.11, 24, or 26+ runtime.
 
 1. **Fork the repository** and clone your fork
@@ -240,13 +240,13 @@ Apply that opt-in prerequisite only together with the
 wiring every Rust job to it in the same change. Standalone JavaScript projects
 keep their existing CI; they do not need the Rust prerequisite.
 
-Standalone shell scripts and Husky hooks are checked with ShellCheck 0.11.0.
+Standalone shell scripts and Husky hooks are checked with ShellCheck 0.12.0.
 Install [pipx](https://pipx.pypa.io/stable/how-to/install-pipx.html) for the staged-file hook;
-it runs the same pinned `shellcheck-py==0.11.0.1` package as CI. To check all shell
+it runs the same pinned `shellcheck-py==0.12.0.1` package as CI. To check all shell
 files locally, run:
 
 ```sh
-git ls-files -z '*.sh' '.husky/*' | xargs -0 pipx run --no-path-check --spec shellcheck-py==0.11.0.1 shellcheck
+git ls-files -z '*.sh' '.husky/*' | xargs -0 pipx run --no-path-check --spec shellcheck-py==0.12.0.1 shellcheck
 ```
 
 Release scripts load `command-stream` and `lino-arguments` from installed,
@@ -286,7 +286,7 @@ including optional platform-specific packages.
 
 Deno reads its own install-script policy from `deno.json`; npm's decision does
 not apply to it. Its version-pinned denial keeps the unused PTY build off.
-Every CI runtime leg pins Node 24 and installs the root and
+Every CI runtime leg pins Node 26.15.1 and installs the root and
 `.github/actions/artifact-transport` locks with `npm ci`. The Deno leg also
 prepares its frozen module graph with `deno test -A --parallel --no-run --frozen`
 before the timed suite, which still runs every test within its existing budget.

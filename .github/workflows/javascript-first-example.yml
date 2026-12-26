@@ -204,7 +204,7 @@ jobs:
       - name: Setup Node.js for inputs ${{ needs.scope.outputs.key }}
         uses: actions/setup-node@v7
         with:
-          node-version: '24.x'
+          node-version: '26.15.1'
 
       - name: Fail the run when a required job was cancelled or failed
         env:
