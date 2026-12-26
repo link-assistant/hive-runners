@@ -18,8 +18,8 @@ recorded an interrupted install. No inline review or change request was present.
 
 [Registry table](npm.csv) includes all before and after npm and Deno entries,
 including platform binaries. Recreate with python3 experiments/issue35-registry.py
-from the repo root. Delete only the script's own temporary npm.json snapshot
-or use a fresh environment for a new date. Rows with multiple versions list
+from the repo root. Set REGISTRY_SNAPSHOT to a JSON file to reuse a dated registry response.
+By default the script queries npm anew. Rows with multiple versions list
 the parent requirements. They remain separate wherever consumers request
 incompatible APIs. For example cross-spawn 8 removes the default export and
 sync method used by legacy callers. Do not force unrelated major versions
@@ -32,6 +32,8 @@ across these boundaries. The table records outstanding upstream constraints.
 | Bun / Deno | 1.x / 2.x | 1.5.0 / 2.9.10 | Pin runtime jobs, test frozen Deno resolution. |
 | Secretlint / browser-commander / Playwright | 14.0.0 / 0.8.1 / 1.59.1 | 15.3.0 / 0.37.2 / 1.66.1 | Use the built-in preset and match both preview containers to the MCR index digest. |
 | Python / shellcheck-py / Ruff / zizmor | 3.14.10 / 0.11.0.1 / 0.17.8 / 1.30.1 | 3.15.3 / 0.12.0.1 / 0.17.8 / 1.33.1 | Python.org and PyPI. Runtime scripts use the standard library. Run Ruff and ShellCheck, use here strings to avoid early grep termination under pipefail. |
+| [Temurin](https://api.adoptium.net/v3/info/available_releases) | 21 | 27.0.1.1+4 | Use the Adoptium semver spelling in setup-java. [Gradle supports JDK 27 since 9.8](https://docs.gradle.org/current/userguide/compatibility.html). The Android source target stays at 21. |
+| Gradle / Android Gradle plugin | generated | 9.9.4 / 9.5.3 | Capacitor 9.2.1 generates 9.8.2 and uses AGP 9.4.1 in its library. No checked-in Android project. Keep the supported template pair to avoid mixing plugin versions across the app and library. |
 | Go | none | none | Only an archived upstream source in issue 22 evidence. No module or build. |
 | [Docker Hub](https://hub.docker.com/) Alpine / DinD | 3.23 / 28.5.2 | 3.25.1 / 29.10.2 | Refresh manifest lists, controller defaults and worker fixtures. Run containment jobs. |
 | Prometheus / Grafana | 3.16.0 / 13.3.1 | 3.17.0 / 13.4.1 | Compose monitoring profile. The worker base is supplied by operators and scratch has no release. |
@@ -66,8 +68,9 @@ status coverage and the strict JavaScript example before any Rust jobs.
 
 [Capacitor 8](https://capacitorjs.com/docs/updating/8-0) and
 [9](https://capacitorjs.com/docs/updating/9-0) generate native projects at build
-time. The CLI now extracts with tar 8, so remove its local override. Keep the
-stream and file adapters for node-gyp 12 and electron-builder 26. Exercise
+time. The CLI now extracts with tar 8, so remove its local override. Use [node-gyp 13.2](https://github.com/nodejs/node-gyp/releases/tag/v13.2.0)
+under @electron/rebuild and delete the writable stream bridge. The new Node
+floor meets its engine requirements. Keep the file guard for electron-builder 26. Exercise
 actual template extraction, ASAR and temp cleanup. The React entry already
 uses createRoot and the [React 19 migration](https://react.dev/blog/2024/04/25/react-19-upgrade-guide)
 requires no legacy rendering shim. [Vite 7](https://v7.vite.dev/guide/migration)
@@ -77,12 +80,26 @@ Use semver for prerelease ordering and override the vulnerable exact pin in
 from-mem. Audit all three locks independently.
 
 Track [from-mem](https://github.com/peggyjs/from-mem/issues/34),
-[archive glob](https://github.com/archiverjs/archiver-utils/issues/208),
+[archive glob](https://github.com/archiverjs/archiver-utils/issues/208#issuecomment-8094263606),
 [artifact extraction](https://github.com/actions/toolkit/issues/2003),
 [temp cleanup](https://github.com/bruce/node-temp/issues/100),
-[electron-builder](https://github.com/electron-userland/electron-builder/issues/10683),
+[electron-builder](https://github.com/electron-userland/electron-builder/issues/10683#issuecomment-8094270162),
+[Electron rebuild](https://github.com/electron/rebuild/issues/1339#issuecomment-8094262418),
 [node-gyp](https://github.com/nodejs/node-gyp/issues/3395) and
 [Capacitor](https://github.com/ionic-team/capacitor/issues/8780).
 Keep weekly Dependabot updates for every listed ecosystem and manifest.
 [Renovate](https://docs.renovatebot.com/) can group future updates but would
 duplicate the current bot. Follow the [dependency guide](https://github.com/link-assistant/hive-mind/blob/main/docs/DEPENDENCY-UPDATE-BEST-PRACTICES.md).
+
+## Verification record
+
+Both sets of seven workflows passed on a8ee276, including the
+[three runtime jobs](https://github.com/link-assistant/hive-runners/actions/runs/51954323288),
+[Linux packaging](https://github.com/link-assistant/hive-runners/actions/runs/51954323294)
+and [worker containment](https://github.com/link-assistant/hive-runners/actions/runs/51954323310).
+The subsequent node-gyp change is covered by scripts/check-tar-compat.mjs
+through the desktop probe. The Android build requires an opt-in dispatch.
+PyPI JSON returned empty vulnerability lists for the exact Ruff, shellcheck-py
+and zizmor releases above. The three npm audits reported zero vulnerabilities.
+Shell and Jinja use the workflow and infrastructure tools above. CSS is
+processed by Vite. No additional language-specific manifests were found.

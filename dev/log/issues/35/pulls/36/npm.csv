@@ -67,11 +67,11 @@ package-lock.json,@types/json-schema,7.0.15,7.0.15,7.0.15,current
 package-lock.json,@xterm/headless,6.0.0,6.0.0,,removed from graph
 package-lock.json,acorn,8.19.0,8.19.2,8.19.2,current
 package-lock.json,acorn-jsx,5.3.2,5.3.2,5.3.2,current
-package-lock.json,ajv,6.15.0,8.20.0,6.15.1,Consumer ranges: app-builder-lib ^8.18.0; eslint ^6.14.0
+package-lock.json,ajv,6.15.0,8.20.0,6.15.1,Consumer ranges: eslint ^6.14.0
 package-lock.json,ansi-escapes,7.2.0,7.3.0,,removed from graph
 package-lock.json,ansi-regex,6.4.0,6.6.0,6.6.0,current
-package-lock.json,ansi-styles,6.2.3,7.0.0,6.2.3,Consumer ranges: chalk ^4.1.0; slice-ansi ^4.0.0; wrap-ansi ^4.0.0; wrap-ansi ^6.2.1
-package-lock.json,balanced-match,4.0.4,5.0.2,4.0.4,Consumer ranges: brace-expansion ^1.0.0; brace-expansion ^4.0.2
+package-lock.json,ansi-styles,6.2.3,7.0.0,6.2.3,Consumer ranges: wrap-ansi ^6.2.1
+package-lock.json,balanced-match,4.0.4,5.0.2,4.0.4,Consumer ranges: brace-expansion ^4.0.2
 package-lock.json,brace-expansion,5.0.12,5.1.6,5.1.6,current
 package-lock.json,cac,7.0.0,7.1.1,7.1.1,current
 package-lock.json,cacheable,2.5.0,2.6.0,2.6.0,current
@@ -80,14 +80,14 @@ package-lock.json,cli-truncate,5.1.1,6.2.1,,removed from graph
 package-lock.json,cliui,9.0.1,9.0.1,9.0.1,current
 package-lock.json,colorette,2.0.20,2.0.20,,removed from graph
 package-lock.json,command-stream,2.4.0,4.0.2,4.0.2,current
-package-lock.json,commander,14.0.3,15.1.0,14.0.3,Consumer ranges: @capacitor/cli ^12.1.0; peggy ^14.0.3; postject ^9.4.0
-package-lock.json,cross-spawn,7.1.2,8.0.0,7.1.2 8.0.0,Consumer ranges: @ionic/utils-subprocess ^7.0.3; @malept/cross-spawn-promise ^7.0.1; builder-util ^7.0.6; command-stream ^8.0.0; eslint ^7.0.6
+package-lock.json,commander,14.0.3,15.1.0,14.0.3,Consumer ranges: peggy ^14.0.3
+package-lock.json,cross-spawn,7.1.2,8.0.0,7.1.2 8.0.0,Consumer ranges: command-stream ^8.0.0; eslint ^7.0.6
 package-lock.json,debug,4.4.3,4.4.3,4.4.3,current
 package-lock.json,deep-is,0.1.4,0.1.4,0.1.4,current
-package-lock.json,emoji-regex,10.6.0,11.0.0,10.6.0,Consumer ranges: string-width ^10.3.0; string-width ^8.0.0
+package-lock.json,emoji-regex,10.6.0,11.0.0,10.6.0,Consumer ranges: string-width ^10.3.0
 package-lock.json,environment,1.1.0,1.1.0,,removed from graph
 package-lock.json,escalade,3.2.0,3.2.0,3.2.0,current
-package-lock.json,escape-string-regexp,4.0.0,5.0.0,4.0.0,Consumer ranges: eslint ^4.0.0; matcher ^4.0.0
+package-lock.json,escape-string-regexp,4.0.0,5.0.0,4.0.0,Consumer ranges: eslint ^4.0.0
 package-lock.json,eslint,10.13.0,10.17.0,10.17.0,current
 package-lock.json,eslint-config-prettier,10.2.0,10.2.0,10.2.0,current
 package-lock.json,eslint-plugin-prettier,5.5.4,5.5.7,5.5.7,current
@@ -133,7 +133,7 @@ package-lock.json,is-glob,4.0.3,4.0.3,4.0.3,current
 package-lock.json,is-plain-obj,4.1.0,4.1.0,4.1.0,current
 package-lock.json,is-stream,4.0.1,4.0.1,4.0.1,current
 package-lock.json,is-unicode-supported,2.1.0,2.1.0,2.1.0,current
-package-lock.json,isexe,2.0.0,4.0.0,2.0.0,Consumer ranges: which ^2.0.0; which ^3.1.1; which ^4.0.0
+package-lock.json,isexe,2.0.0,4.0.0,2.0.0,Consumer ranges: which ^2.0.0
 package-lock.json,jju,1.4.0,1.4.0,1.4.0,current
 package-lock.json,jscpd,5.4.4,5.4.4,5.4.4,current
 package-lock.json,jscpd-darwin-arm64,5.4.4,5.4.4,5.4.4,current
@@ -144,10 +144,10 @@ package-lock.json,jscpd-linux-x64-gnu,5.4.4,5.4.4,5.4.4,current
 package-lock.json,jscpd-linux-x64-musl,5.4.4,5.4.4,5.4.4,current
 package-lock.json,jscpd-windows-arm64-msvc,5.4.4,5.4.4,5.4.4,current
 package-lock.json,jscpd-windows-x64-msvc,5.4.4,5.4.4,5.4.4,current
-package-lock.json,json-schema-traverse,0.4.1,1.0.0,0.4.1,Consumer ranges: ajv ^0.4.1; ajv ^1.0.0
+package-lock.json,json-schema-traverse,0.4.1,1.0.0,0.4.1,Consumer ranges: ajv ^0.4.1
 package-lock.json,json-stable-stringify-without-jsonify,1.0.1,1.0.1,1.0.1,current
 package-lock.json,jsonc-parser,3.3.1,3.3.1,3.3.1,current
-package-lock.json,keyv,5.6.0,6.2.0,5.6.0,Consumer ranges: @cacheable/memory ^5.6.0; @cacheable/utils ^5.6.0; @keyv/bigmap ^5.6.0; cacheable ^5.6.0; cacheable-request ^4.0.0
+package-lock.json,keyv,5.6.0,6.2.0,5.6.0,Consumer ranges: @cacheable/memory ^5.6.0; @cacheable/utils ^5.6.0; @keyv/bigmap ^5.6.0; cacheable ^5.6.0
 package-lock.json,launch-editor,2.14.2,3.0.0,2.14.2,Consumer ranges: @changesets/cli ^2.14.2
 package-lock.json,levn,0.4.1,0.4.1,0.4.1,current
 package-lock.json,links-notation,0.11.2 0.27.1 0.31.8,0.34.0,0.11.2 0.13.0 0.31.8 0.33.0 0.34.0,Consumer ranges: @link-foundation/ui-core ^0.31.8; lino-arguments ^0.31.2; lino-env ^0.11.2; lino-objects-codec ^0.33.0; meta-language 0.13.0; package-lock.json 0.34.0
@@ -168,7 +168,7 @@ package-lock.json,node-pty,1.1.0,1.1.0,1.1.0,current
 package-lock.json,npm-run-path,6.0.0,6.0.0,6.0.0,current
 package-lock.json,onetime,7.0.0,8.0.0,,removed from graph
 package-lock.json,optionator,0.9.4,0.9.4,0.9.4,current
-package-lock.json,p-limit,3.1.0,7.3.3,3.1.0,Consumer ranges: dir-compare ^3.1.0 ; p-locate ^3.0.2
+package-lock.json,p-limit,3.1.0,7.3.3,3.1.0,Consumer ranges: p-locate ^3.0.2
 package-lock.json,p-locate,5.0.0,7.0.0,5.0.0,Consumer ranges: locate-path ^5.0.0
 package-lock.json,package-manager-detector,1.9.0,1.10.0,1.10.0,current
 package-lock.json,parse-ms,4.0.0,5.0.0,4.0.0,Consumer ranges: pretty-ms ^4.0.0
@@ -194,8 +194,8 @@ package-lock.json,sisteransi,1.0.5,2.0.1,2.0.1,current
 package-lock.json,slice-ansi,7.1.2,10.0.1,,removed from graph
 package-lock.json,source-map-generator,,2.0.7,2.0.6,Consumer ranges: peggy 2.0.6
 package-lock.json,string-argv,0.3.2,0.4.0,0.4.0,current
-package-lock.json,string-width,7.2.0 8.1.0 8.3.0,9.0.0,7.2.0 8.3.0,Consumer ranges: @ionic/utils-terminal ^4.1.0; cliui ^4.2.0; cliui ^7.2.0; wrap-ansi ^4.1.0; wrap-ansi ^7.0.0; yargs ^4.2.3; yargs ^8.2.1
-package-lock.json,strip-ansi,7.2.0,8.0.0,7.2.0,Consumer ranges: @ionic/utils-terminal ^6.0.0; cliui ^6.0.1; cliui ^7.1.0; string-width ^6.0.1; string-width ^7.1.0; string-width ^7.1.2; wrap-ansi ^6.0.0; wrap-ansi ^7.1.0
+package-lock.json,string-width,7.2.0 8.1.0 8.3.0,9.0.0,7.2.0 8.3.0,Consumer ranges: cliui ^7.2.0; wrap-ansi ^7.0.0; yargs ^8.2.1
+package-lock.json,strip-ansi,7.2.0,8.0.0,7.2.0,Consumer ranges: cliui ^7.1.0; string-width ^7.1.0; string-width ^7.1.2; wrap-ansi ^7.1.0
 package-lock.json,strip-final-newline,4.0.0,4.0.0,4.0.0,current
 package-lock.json,synckit,0.11.11,0.12.5,0.12.5,current
 package-lock.json,test-anywhere,0.8.48,0.9.1,0.9.1,current
@@ -204,10 +204,10 @@ package-lock.json,tinyglobby,0.2.17,0.2.17,0.2.17,current
 package-lock.json,type-check,0.4.0,0.4.0,0.4.0,current
 package-lock.json,unicorn-magic,0.3.0,0.4.1,0.3.0,Consumer ranges: npm-run-path ^0.3.0
 package-lock.json,uri-js,4.4.1,4.4.1,4.4.1,current
-package-lock.json,which,2.0.2,7.0.0,2.0.2,Consumer ranges: app-builder-lib ^5.0.0; cross-spawn ^2.0.1; node-gyp ^6.0.0
+package-lock.json,which,2.0.2,7.0.0,2.0.2,Consumer ranges: cross-spawn ^2.0.1
 package-lock.json,which-command,0.1.0,0.1.0,0.1.0,current
 package-lock.json,word-wrap,1.2.5,1.2.5,1.2.5,current
-package-lock.json,wrap-ansi,9.0.2,11.0.0,9.0.2,Consumer ranges: @ionic/utils-terminal ^7.0.0; cliui ^7.0.0; cliui ^9.0.0
+package-lock.json,wrap-ansi,9.0.2,11.0.0,9.0.2,Consumer ranges: cliui ^9.0.0
 package-lock.json,y18n,5.0.8,6.0.0,5.0.8,Consumer ranges: yargs ^5.0.5
 package-lock.json,yaml,2.9.1,2.9.1,2.9.1,current
 package-lock.json,yargs,18.2.0,18.2.1,18.2.1,current
@@ -282,11 +282,11 @@ deno.lock,@types/json-schema,7.0.15,7.0.15,7.0.15,current
 deno.lock,@xterm/headless,6.0.0,6.0.0,,removed from graph
 deno.lock,acorn,8.19.0,8.19.2,8.19.2,current
 deno.lock,acorn-jsx,5.3.2,5.3.2,5.3.2,current
-deno.lock,ajv,6.15.0,8.20.0,6.15.1,Consumer ranges: app-builder-lib ^8.18.0; eslint ^6.14.0
+deno.lock,ajv,6.15.0,8.20.0,6.15.1,Consumer ranges: eslint ^6.14.0
 deno.lock,ansi-escapes,7.3.0,7.3.0,,removed from graph
 deno.lock,ansi-regex,6.4.0,6.6.0,6.6.0,current
-deno.lock,ansi-styles,6.2.3,7.0.0,6.2.3,Consumer ranges: chalk ^4.1.0; slice-ansi ^4.0.0; wrap-ansi ^4.0.0; wrap-ansi ^6.2.1
-deno.lock,balanced-match,4.0.4,5.0.2,4.0.4,Consumer ranges: brace-expansion ^1.0.0; brace-expansion ^4.0.2
+deno.lock,ansi-styles,6.2.3,7.0.0,6.2.3,Consumer ranges: wrap-ansi ^6.2.1
+deno.lock,balanced-match,4.0.4,5.0.2,4.0.4,Consumer ranges: brace-expansion ^4.0.2
 deno.lock,brace-expansion,5.0.12,5.1.6,5.1.6,current
 deno.lock,cac,7.0.0,7.1.1,7.1.1,current
 deno.lock,cacheable,2.5.0,2.6.0,2.6.0,current
@@ -295,14 +295,14 @@ deno.lock,cli-truncate,5.2.0,6.2.1,,removed from graph
 deno.lock,cliui,9.0.1,9.0.1,9.0.1,current
 deno.lock,colorette,2.0.20,2.0.20,,removed from graph
 deno.lock,command-stream,2.4.0,4.0.2,4.0.2,current
-deno.lock,commander,14.0.3,15.1.0,14.0.3,Consumer ranges: @capacitor/cli ^12.1.0; peggy ^14.0.3; postject ^9.4.0
-deno.lock,cross-spawn,7.1.2,8.0.0,7.1.2 8.0.0,Consumer ranges: @ionic/utils-subprocess ^7.0.3; @malept/cross-spawn-promise ^7.0.1; builder-util ^7.0.6; command-stream ^8.0.0; eslint ^7.0.6
+deno.lock,commander,14.0.3,15.1.0,14.0.3,Consumer ranges: peggy ^14.0.3
+deno.lock,cross-spawn,7.1.2,8.0.0,7.1.2 8.0.0,Consumer ranges: command-stream ^8.0.0; eslint ^7.0.6
 deno.lock,debug,4.4.3,4.4.3,4.4.3,current
 deno.lock,deep-is,0.1.4,0.1.4,0.1.4,current
-deno.lock,emoji-regex,10.6.0,11.0.0,10.6.0,Consumer ranges: string-width ^10.3.0; string-width ^8.0.0
+deno.lock,emoji-regex,10.6.0,11.0.0,10.6.0,Consumer ranges: string-width ^10.3.0
 deno.lock,environment,1.1.0,1.1.0,,removed from graph
 deno.lock,escalade,3.2.0,3.2.0,3.2.0,current
-deno.lock,escape-string-regexp,4.0.0,5.0.0,4.0.0,Consumer ranges: eslint ^4.0.0; matcher ^4.0.0
+deno.lock,escape-string-regexp,4.0.0,5.0.0,4.0.0,Consumer ranges: eslint ^4.0.0
 deno.lock,eslint,10.13.0,10.17.0,10.17.0,current
 deno.lock,eslint-config-prettier,10.1.8,10.2.0,10.2.0,current
 deno.lock,eslint-plugin-prettier,5.5.6,5.5.7,5.5.7,current
@@ -348,7 +348,7 @@ deno.lock,is-glob,4.0.3,4.0.3,4.0.3,current
 deno.lock,is-plain-obj,4.1.0,4.1.0,4.1.0,current
 deno.lock,is-stream,4.0.1,4.0.1,4.0.1,current
 deno.lock,is-unicode-supported,2.1.0,2.1.0,2.1.0,current
-deno.lock,isexe,2.0.0,4.0.0,2.0.0,Consumer ranges: which ^2.0.0; which ^3.1.1; which ^4.0.0
+deno.lock,isexe,2.0.0,4.0.0,2.0.0,Consumer ranges: which ^2.0.0
 deno.lock,jju,1.4.0,1.4.0,1.4.0,current
 deno.lock,jscpd,5.4.0,5.4.4,5.4.4,current
 deno.lock,jscpd-darwin-arm64,5.4.0,5.4.4,5.4.4,current
@@ -359,10 +359,10 @@ deno.lock,jscpd-linux-x64-gnu,5.4.0,5.4.4,5.4.4,current
 deno.lock,jscpd-linux-x64-musl,5.4.0,5.4.4,5.4.4,current
 deno.lock,jscpd-windows-arm64-msvc,5.4.0,5.4.4,5.4.4,current
 deno.lock,jscpd-windows-x64-msvc,5.4.0,5.4.4,5.4.4,current
-deno.lock,json-schema-traverse,0.4.1,1.0.0,0.4.1,Consumer ranges: ajv ^0.4.1; ajv ^1.0.0
+deno.lock,json-schema-traverse,0.4.1,1.0.0,0.4.1,Consumer ranges: ajv ^0.4.1
 deno.lock,json-stable-stringify-without-jsonify,1.0.1,1.0.1,1.0.1,current
 deno.lock,jsonc-parser,3.3.1,3.3.1,3.3.1,current
-deno.lock,keyv,5.6.0,6.2.0,5.6.0,Consumer ranges: @cacheable/memory ^5.6.0; @cacheable/utils ^5.6.0; @keyv/bigmap ^5.6.0; cacheable ^5.6.0; cacheable-request ^4.0.0
+deno.lock,keyv,5.6.0,6.2.0,5.6.0,Consumer ranges: @cacheable/memory ^5.6.0; @cacheable/utils ^5.6.0; @keyv/bigmap ^5.6.0; cacheable ^5.6.0
 deno.lock,launch-editor,2.14.1,3.0.0,2.14.2,Consumer ranges: @changesets/cli ^2.14.2
 deno.lock,levn,0.4.1,0.4.1,0.4.1,current
 deno.lock,links-notation,0.11.2 0.27.1,0.34.0,0.11.2 0.13.0 0.31.8 0.33.0 0.34.0,Consumer ranges: @link-foundation/ui-core ^0.31.8; lino-arguments ^0.31.2; lino-env ^0.11.2; lino-objects-codec ^0.33.0; meta-language 0.13.0; package-lock.json 0.34.0
@@ -383,7 +383,7 @@ deno.lock,node-pty,1.1.0,1.1.0,1.1.0,current
 deno.lock,npm-run-path,6.0.0,6.0.0,6.0.0,current
 deno.lock,onetime,7.0.0,8.0.0,,removed from graph
 deno.lock,optionator,0.9.4,0.9.4,0.9.4,current
-deno.lock,p-limit,3.1.0,7.3.3,3.1.0,Consumer ranges: dir-compare ^3.1.0 ; p-locate ^3.0.2
+deno.lock,p-limit,3.1.0,7.3.3,3.1.0,Consumer ranges: p-locate ^3.0.2
 deno.lock,p-locate,5.0.0,7.0.0,5.0.0,Consumer ranges: locate-path ^5.0.0
 deno.lock,package-manager-detector,1.8.0,1.10.0,1.10.0,current
 deno.lock,parse-ms,4.0.0,5.0.0,4.0.0,Consumer ranges: pretty-ms ^4.0.0
@@ -409,8 +409,8 @@ deno.lock,sisteransi,1.0.5,2.0.1,2.0.1,current
 deno.lock,slice-ansi,7.1.2 8.0.0,10.0.1,,removed from graph
 deno.lock,source-map-generator,,2.0.7,2.0.6,Consumer ranges: peggy 2.0.6
 deno.lock,string-argv,0.3.2,0.4.0,0.4.0,current
-deno.lock,string-width,7.2.0 8.3.0,9.0.0,7.2.0 8.3.0,Consumer ranges: @ionic/utils-terminal ^4.1.0; cliui ^4.2.0; cliui ^7.2.0; wrap-ansi ^4.1.0; wrap-ansi ^7.0.0; yargs ^4.2.3; yargs ^8.2.1
-deno.lock,strip-ansi,7.2.0,8.0.0,7.2.0,Consumer ranges: @ionic/utils-terminal ^6.0.0; cliui ^6.0.1; cliui ^7.1.0; string-width ^6.0.1; string-width ^7.1.0; string-width ^7.1.2; wrap-ansi ^6.0.0; wrap-ansi ^7.1.0
+deno.lock,string-width,7.2.0 8.3.0,9.0.0,7.2.0 8.3.0,Consumer ranges: cliui ^7.2.0; wrap-ansi ^7.0.0; yargs ^8.2.1
+deno.lock,strip-ansi,7.2.0,8.0.0,7.2.0,Consumer ranges: cliui ^7.1.0; string-width ^7.1.0; string-width ^7.1.2; wrap-ansi ^7.1.0
 deno.lock,strip-final-newline,4.0.0,4.0.0,4.0.0,current
 deno.lock,synckit,0.11.13,0.12.5,0.12.5,current
 deno.lock,test-anywhere,0.8.50,0.9.1,0.9.1,current
@@ -419,10 +419,10 @@ deno.lock,tinyglobby,0.2.17,0.2.17,0.2.17,current
 deno.lock,type-check,0.4.0,0.4.0,0.4.0,current
 deno.lock,unicorn-magic,0.3.0,0.4.1,0.3.0,Consumer ranges: npm-run-path ^0.3.0
 deno.lock,uri-js,4.4.1,4.4.1,4.4.1,current
-deno.lock,which,2.0.2,7.0.0,2.0.2,Consumer ranges: app-builder-lib ^5.0.0; cross-spawn ^2.0.1; node-gyp ^6.0.0
+deno.lock,which,2.0.2,7.0.0,2.0.2,Consumer ranges: cross-spawn ^2.0.1
 deno.lock,which-command,0.1.0,0.1.0,0.1.0,current
 deno.lock,word-wrap,1.2.5,1.2.5,1.2.5,current
-deno.lock,wrap-ansi,9.0.2,11.0.0,9.0.2,Consumer ranges: @ionic/utils-terminal ^7.0.0; cliui ^7.0.0; cliui ^9.0.0
+deno.lock,wrap-ansi,9.0.2,11.0.0,9.0.2,Consumer ranges: cliui ^9.0.0
 deno.lock,y18n,5.0.8,6.0.0,5.0.8,Consumer ranges: yargs ^5.0.5
 deno.lock,yaml,2.9.1,2.9.1,2.9.1,current
 deno.lock,yargs,18.2.0,18.2.1,18.2.1,current
@@ -564,17 +564,17 @@ examples/universal-app/package-lock.json,@types/fs-extra,8.1.5 9.0.13,11.0.4,8.1
 examples/universal-app/package-lock.json,@types/http-cache-semantics,4.2.0,4.2.0,4.2.0,current
 examples/universal-app/package-lock.json,@types/keyv,3.1.4,4.2.0,3.1.4,Consumer ranges: @types/cacheable-request ^3.1.4
 examples/universal-app/package-lock.json,@types/ms,2.1.0,2.1.0,2.1.0,current
-examples/universal-app/package-lock.json,@types/node,22.19.19 24.13.3,26.6.12,24.19.5 26.6.12,Consumer ranges: @types/cacheable-request *; @types/fs-extra *; @types/keyv *; @types/responselike *; apache-arrow ^25.2.0; electron ^24.9.0; vite ^20.19.0 || >=22.12.0
+examples/universal-app/package-lock.json,@types/node,22.19.19 24.13.3,26.6.12,24.19.5 26.6.12,Consumer ranges: @types/cacheable-request *; @types/fs-extra *; @types/keyv *; @types/responselike *; electron ^24.9.0; vite ^20.19.0 || >=22.12.0
 examples/universal-app/package-lock.json,@types/responselike,1.0.3,3.0.1,1.0.3,Consumer ranges: @types/cacheable-request ^1.0.0; got ^1.0.0
 examples/universal-app/package-lock.json,@types/slice-ansi,4.0.0,7.1.0,4.0.0,Consumer ranges: @ionic/utils-terminal ^4.0.0
 examples/universal-app/package-lock.json,@vitejs/plugin-react,4.7.0,6.4.0,6.4.0,current
 examples/universal-app/package-lock.json,@xmldom/xmldom,0.8.15 0.9.12,0.9.12,0.8.15 0.9.12,Consumer ranges: plist ^0.8.8; plist ^0.9.10
-examples/universal-app/package-lock.json,abbrev,4.0.0,5.0.0,4.0.0,Consumer ranges: nopt ^4.0.0
+examples/universal-app/package-lock.json,abbrev,4.0.0,5.0.0,5.0.0,current
 examples/universal-app/package-lock.json,agent-base,7.1.4,9.0.1,7.1.4,Consumer ranges: http-proxy-agent ^7.1.0; https-proxy-agent ^7.1.2
 examples/universal-app/package-lock.json,agent-cli-detector,,0.1.8,0.1.8,current
 examples/universal-app/package-lock.json,ajv,8.20.0,8.20.0,8.20.0,current
-examples/universal-app/package-lock.json,ansi-regex,5.0.1,6.6.0,5.0.1,Consumer ranges: strip-ansi ^5.0.1; strip-ansi ^6.2.2
-examples/universal-app/package-lock.json,ansi-styles,4.3.0,7.0.0,4.3.0,Consumer ranges: chalk ^4.1.0; slice-ansi ^4.0.0; wrap-ansi ^4.0.0; wrap-ansi ^6.2.1
+examples/universal-app/package-lock.json,ansi-regex,5.0.1,6.6.0,5.0.1,Consumer ranges: strip-ansi ^5.0.1
+examples/universal-app/package-lock.json,ansi-styles,4.3.0,7.0.0,4.3.0,Consumer ranges: chalk ^4.1.0; slice-ansi ^4.0.0; wrap-ansi ^4.0.0
 examples/universal-app/package-lock.json,app-builder-lib,26.17.0,26.18.0,26.18.0,current
 examples/universal-app/package-lock.json,argparse,2.0.1,3.0.5,2.0.1,Consumer ranges: js-yaml ^2.0.1
 examples/universal-app/package-lock.json,asn1js,3.0.10,4.1.0,3.1.0,Consumer ranges: @peculiar/asn1-schema ^3.0.10; app-builder-lib ^3.0.10; pkijs ^3.0.6; webcrypto-core ^3.0.10
@@ -593,7 +593,7 @@ examples/universal-app/package-lock.json,bplist-creator,,0.7.0,0.1.0,Consumer ra
 examples/universal-app/package-lock.json,bplist-parser,0.3.2,0.9.0,0.3.1 0.3.2,Consumer ranges: native-run ^0.3.2; simple-plist 0.3.1
 examples/universal-app/package-lock.json,brace-expansion,1.1.21 2.1.7 5.0.12,5.1.6,1.1.22 2.1.8 5.1.6,Consumer ranges: minimatch ^1.1.7; minimatch ^2.0.1; minimatch ^5.1.6
 examples/universal-app/package-lock.json,browserslist,4.28.8,4.30.0,,removed from graph
-examples/universal-app/package-lock.json,buffer-crc32,0.2.13,1.0.0,0.2.13,Consumer ranges: archiver ^1.0.0; yauzl ~0.2.3
+examples/universal-app/package-lock.json,buffer-crc32,0.2.13,1.0.0,0.2.13,Consumer ranges: yauzl ~0.2.3
 examples/universal-app/package-lock.json,buffer-from,1.1.2,1.1.2,1.1.2,current
 examples/universal-app/package-lock.json,builder-util,26.16.0,26.16.0,26.16.0,current
 examples/universal-app/package-lock.json,builder-util-runtime,9.7.0,9.7.0,9.7.0,current
@@ -605,18 +605,18 @@ examples/universal-app/package-lock.json,caniuse-lite,1.0.30001809,1.0.30001835,
 examples/universal-app/package-lock.json,chalk,4.1.2,6.0.1,4.1.2,Consumer ranges: @electron/fuses ^4.1.1; builder-util ^4.1.2; electron-builder ^4.1.2; electron-publish ^4.1.2
 examples/universal-app/package-lock.json,chromium-pickle-js,0.2.0,0.2.0,0.2.0,current
 examples/universal-app/package-lock.json,ci-info,4.3.1 4.4.0,4.5.0,4.3.1 4.5.0,Consumer ranges: app-builder-lib 4.3.1; electron-builder ^4.2.0
-examples/universal-app/package-lock.json,cliui,8.0.1,9.0.1,8.0.1,Consumer ranges: yargs ^8.0.1; yargs ^9.0.1
+examples/universal-app/package-lock.json,cliui,8.0.1,9.0.1,8.0.1,Consumer ranges: yargs ^8.0.1
 examples/universal-app/package-lock.json,clone-response,1.0.3,2.0.0,1.0.3,Consumer ranges: cacheable-request ^1.0.2
 examples/universal-app/package-lock.json,color-convert,2.0.1,3.1.3,2.0.1,Consumer ranges: ansi-styles ^2.0.1
 examples/universal-app/package-lock.json,color-name,1.1.4,2.1.1,1.1.4,Consumer ranges: color-convert ~1.1.4
 examples/universal-app/package-lock.json,combined-stream,1.0.8,1.0.8,1.0.8,current
-examples/universal-app/package-lock.json,commander,12.1.0 9.5.0,15.1.0,12.1.0 9.5.0,Consumer ranges: @capacitor/cli ^12.1.0; peggy ^14.0.3; postject ^9.4.0
+examples/universal-app/package-lock.json,commander,12.1.0 9.5.0,15.1.0,12.1.0 9.5.0,Consumer ranges: @capacitor/cli ^12.1.0; postject ^9.4.0
 examples/universal-app/package-lock.json,compare-version,0.1.2,0.1.2,0.1.2,current
 examples/universal-app/package-lock.json,concat-map,0.0.1,0.0.2,0.0.1,Consumer ranges: brace-expansion 0.0.1
 examples/universal-app/package-lock.json,convert-source-map,2.0.0,2.0.0,,removed from graph
 examples/universal-app/package-lock.json,core-util-is,1.0.3,1.0.3,1.0.3,current
 examples/universal-app/package-lock.json,cross-dirname,0.1.0,0.1.0,0.1.0,current
-examples/universal-app/package-lock.json,cross-spawn,7.1.2,8.0.0,7.1.2,Consumer ranges: @ionic/utils-subprocess ^7.0.3; @malept/cross-spawn-promise ^7.0.1; builder-util ^7.0.6; command-stream ^8.0.0; eslint ^7.0.6
+examples/universal-app/package-lock.json,cross-spawn,7.1.2,8.0.0,7.1.2,Consumer ranges: @ionic/utils-subprocess ^7.0.3; @malept/cross-spawn-promise ^7.0.1; builder-util ^7.0.6
 examples/universal-app/package-lock.json,debug,4.4.3,4.4.3,4.4.3,current
 examples/universal-app/package-lock.json,decompress-response,6.0.0,10.0.0,6.0.0,Consumer ranges: got ^6.0.0
 examples/universal-app/package-lock.json,defer-to-connect,2.0.1,2.0.1,2.0.1,current
@@ -639,7 +639,7 @@ examples/universal-app/package-lock.json,electron-publish,26.16.0,26.18.0,26.18.
 examples/universal-app/package-lock.json,electron-to-chromium,1.5.407,1.5.515,,removed from graph
 examples/universal-app/package-lock.json,electron-winstaller,5.4.0,5.4.4,5.4.0,Consumer ranges: electron-builder-squirrel-windows 5.4.0
 examples/universal-app/package-lock.json,elementtree,0.1.7,0.1.7,0.1.7,current
-examples/universal-app/package-lock.json,emoji-regex,8.0.0,11.0.0,8.0.0,Consumer ranges: string-width ^10.3.0; string-width ^8.0.0
+examples/universal-app/package-lock.json,emoji-regex,8.0.0,11.0.0,8.0.0,Consumer ranges: string-width ^8.0.0
 examples/universal-app/package-lock.json,end-of-stream,1.4.5,1.4.5,1.4.5,current
 examples/universal-app/package-lock.json,env-paths,2.2.1 3.0.0,4.0.0,2.2.1 3.0.0,Consumer ranges: @capacitor/cli ^2.2.0; @electron/get ^2.2.0; @electron/get ^3.0.0; node-gyp ^2.2.0
 examples/universal-app/package-lock.json,err-code,2.0.3,3.0.1,2.0.3,Consumer ranges: promise-retry ^2.0.2
@@ -649,7 +649,7 @@ examples/universal-app/package-lock.json,es-object-atoms,1.1.2,1.1.2,1.1.2,curre
 examples/universal-app/package-lock.json,es-set-tostringtag,2.1.0,2.1.0,2.1.0,current
 examples/universal-app/package-lock.json,esbuild,0.25.12,0.28.2,,removed from graph
 examples/universal-app/package-lock.json,escalade,3.2.0,3.2.0,3.2.0,current
-examples/universal-app/package-lock.json,escape-string-regexp,4.0.0,5.0.0,4.0.0,Consumer ranges: eslint ^4.0.0; matcher ^4.0.0
+examples/universal-app/package-lock.json,escape-string-regexp,4.0.0,5.0.0,4.0.0,Consumer ranges: matcher ^4.0.0
 examples/universal-app/package-lock.json,exponential-backoff,3.1.3,3.1.3,3.1.3,current
 examples/universal-app/package-lock.json,fast-deep-equal,3.1.3,3.1.5,3.1.5,current
 examples/universal-app/package-lock.json,fast-uri,3.1.9,4.2.4,3.1.9,Consumer ranges: ajv ^3.0.1
@@ -664,8 +664,8 @@ examples/universal-app/package-lock.json,gensync,1.0.0-beta.2,1.0.0-beta.2,,remo
 examples/universal-app/package-lock.json,get-caller-file,2.0.5,2.0.5,2.0.5,current
 examples/universal-app/package-lock.json,get-intrinsic,1.3.0,1.3.0,1.3.0,current
 examples/universal-app/package-lock.json,get-proto,1.0.1,1.0.1,1.0.1,current
-examples/universal-app/package-lock.json,get-stream,5.2.0,9.0.1,5.2.0,Consumer ranges: cacheable-request ^5.1.0; execa ^9.0.1
-examples/universal-app/package-lock.json,glob,14.0.7,15.0.15,14.0.9 15.0.15,Consumer ranges: @electron/asar ^14.0.2; archiver-utils ^10.0.0; rimraf ^15.0.9
+examples/universal-app/package-lock.json,get-stream,5.2.0,9.0.1,5.2.0,Consumer ranges: cacheable-request ^5.1.0
+examples/universal-app/package-lock.json,glob,14.0.7,15.0.15,14.0.9 15.0.15,Consumer ranges: @electron/asar ^14.0.2; rimraf ^15.0.9
 examples/universal-app/package-lock.json,global-agent,4.1.6,4.1.11,4.1.11,current
 examples/universal-app/package-lock.json,globalthis,1.0.4,1.0.4,1.0.4,current
 examples/universal-app/package-lock.json,gopd,1.2.0,1.2.0,1.2.0,current
@@ -678,9 +678,9 @@ examples/universal-app/package-lock.json,has-tostringtag,1.0.2,1.0.2,1.0.2,curre
 examples/universal-app/package-lock.json,hasown,2.0.4,2.0.4,2.0.4,current
 examples/universal-app/package-lock.json,hosted-git-info,4.1.0,10.1.1,4.1.0,Consumer ranges: app-builder-lib ^4.1.0
 examples/universal-app/package-lock.json,http-cache-semantics,4.3.0,4.3.0,4.3.0,current
-examples/universal-app/package-lock.json,http-proxy-agent,7.0.2,9.1.1,7.0.2,Consumer ranges: @typespec/ts-http-runtime ^7.0.0; builder-util ^7.0.0
+examples/universal-app/package-lock.json,http-proxy-agent,7.0.2,9.1.1,7.0.2,Consumer ranges: builder-util ^7.0.0
 examples/universal-app/package-lock.json,http2-wrapper,1.0.3,2.2.4,1.0.3,Consumer ranges: got ^1.0.0-beta.5.2
-examples/universal-app/package-lock.json,https-proxy-agent,7.0.6,9.1.1,7.0.6,Consumer ranges: @typespec/ts-http-runtime ^7.0.0; builder-util ^7.0.0
+examples/universal-app/package-lock.json,https-proxy-agent,7.0.6,9.1.1,7.0.6,Consumer ranges: builder-util ^7.0.0
 examples/universal-app/package-lock.json,inherits,2.0.4,2.0.4,2.0.4,current
 examples/universal-app/package-lock.json,ini,4.1.3,7.0.0,4.1.3,Consumer ranges: native-run ^4.1.1
 examples/universal-app/package-lock.json,is-docker,2.2.1,4.0.0,2.2.1,Consumer ranges: is-wsl ^2.0.0; open ^2.1.1
@@ -698,7 +698,7 @@ examples/universal-app/package-lock.json,json-buffer,3.0.1,3.0.1,3.0.1,current
 examples/universal-app/package-lock.json,json-schema-traverse,1.0.0,1.0.0,1.0.0,current
 examples/universal-app/package-lock.json,json5,2.2.3,2.2.3,2.2.3,current
 examples/universal-app/package-lock.json,jsonfile,4.0.0 6.2.1,6.2.1,4.0.0 6.2.1,Consumer ranges: fs-extra ^4.0.0; fs-extra ^6.0.1
-examples/universal-app/package-lock.json,keyv,4.5.4,6.2.0,4.5.4,Consumer ranges: @cacheable/memory ^5.6.0; @cacheable/utils ^5.6.0; @keyv/bigmap ^5.6.0; cacheable ^5.6.0; cacheable-request ^4.0.0
+examples/universal-app/package-lock.json,keyv,4.5.4,6.2.0,4.5.4,Consumer ranges: cacheable-request ^4.0.0
 examples/universal-app/package-lock.json,kleur,3.0.3 4.1.5,4.1.5,3.0.3 4.1.5,Consumer ranges: @capacitor/cli ^4.1.5; prompts ^3.0.3
 examples/universal-app/package-lock.json,lazy-val,1.0.5,1.0.5,1.0.5,current
 examples/universal-app/package-lock.json,lightningcss,,1.33.0,1.33.0,current
@@ -723,7 +723,7 @@ examples/universal-app/package-lock.json,mime,2.6.0,4.1.2,2.6.0,Consumer ranges:
 examples/universal-app/package-lock.json,mime-db,1.52.0,1.54.0,1.52.0,Consumer ranges: mime-types 1.52.0
 examples/universal-app/package-lock.json,mime-types,2.1.35,3.0.2,2.1.35,Consumer ranges: form-data ^2.1.35
 examples/universal-app/package-lock.json,mimic-response,1.0.1 3.1.0,4.0.0,1.0.1 3.1.0,Consumer ranges: clone-response ^1.0.0; decompress-response ^3.1.0
-examples/universal-app/package-lock.json,minimatch,11.0.10 3.1.5 5.1.9,11.0.27,11.0.27 3.1.5 5.1.9,Consumer ranges: .github/actions/artifact-transport/package-lock.json 11.0.27; @electron/asar ^11.0.1; @electron/universal ^9.0.3; @eslint/config-array ^11.0.5; app-builder-lib ^10.2.5; dir-compare ^3.0.5; eslint ^11.0.5; filelist ^5.0.1; glob ^11.0.27; glob ^11.0.8; readdir-glob ^5.1.0
+examples/universal-app/package-lock.json,minimatch,11.0.10 3.1.5 5.1.9,11.0.27,11.0.27 3.1.5 5.1.9,Consumer ranges: @electron/asar ^11.0.1; @electron/universal ^9.0.3; app-builder-lib ^10.2.5; dir-compare ^3.0.5; filelist ^5.0.1; glob ^11.0.27; glob ^11.0.8
 examples/universal-app/package-lock.json,minimist,1.2.8,1.2.8,1.2.8,current
 examples/universal-app/package-lock.json,minipass,7.1.3,7.1.3,7.1.3,current
 examples/universal-app/package-lock.json,mkdirp,0.5.6,3.0.1,0.5.6,Consumer ranges: temp ^0.5.1
@@ -733,18 +733,18 @@ examples/universal-app/package-lock.json,napi-windows-process-start-time,,0.1.0,
 examples/universal-app/package-lock.json,native-run,2.0.3,2.1.0,2.1.0,current
 examples/universal-app/package-lock.json,node-abi,4.36.0,4.45.0,4.45.0,current
 examples/universal-app/package-lock.json,node-api-version,0.2.1,0.2.1,0.2.1,current
-examples/universal-app/package-lock.json,node-gyp,12.4.0,13.2.0,12.4.0,Consumer ranges: @electron/rebuild ^12.2.0
+examples/universal-app/package-lock.json,node-gyp,12.4.0,13.2.0,13.2.0,current
 examples/universal-app/package-lock.json,node-int64,0.4.0,0.4.0,0.4.0,current
 examples/universal-app/package-lock.json,node-releases,2.0.53,2.0.71,,removed from graph
-examples/universal-app/package-lock.json,nopt,9.0.0,10.0.1,9.0.0,Consumer ranges: node-gyp ^9.0.0
+examples/universal-app/package-lock.json,nopt,9.0.0,10.0.1,10.0.1,current
 examples/universal-app/package-lock.json,normalize-url,6.1.0,10.0.0,6.1.0,Consumer ranges: cacheable-request ^6.0.1
 examples/universal-app/package-lock.json,object-keys,1.1.1,1.1.1,1.1.1,current
 examples/universal-app/package-lock.json,once,1.4.0,1.4.0,1.4.0,current
 examples/universal-app/package-lock.json,open,8.4.2,11.0.4,8.4.2,Consumer ranges: @capacitor/cli ^8.4.0
 examples/universal-app/package-lock.json,p-cancelable,2.1.1,5.0.0,2.1.1,Consumer ranges: got ^2.0.0
-examples/universal-app/package-lock.json,p-limit,3.1.0,7.3.3,3.1.0,Consumer ranges: dir-compare ^3.1.0 ; p-locate ^3.0.2
+examples/universal-app/package-lock.json,p-limit,3.1.0,7.3.3,3.1.0,Consumer ranges: dir-compare ^3.1.0
 examples/universal-app/package-lock.json,package-json-from-dist,1.0.1,1.0.1,1.0.1,current
-examples/universal-app/package-lock.json,path-key,3.1.1,4.0.0,3.1.1,Consumer ranges: cross-spawn ^3.1.0; cross-spawn ^4.0.0; npm-run-path ^4.0.0
+examples/universal-app/package-lock.json,path-key,3.1.1,4.0.0,3.1.1,Consumer ranges: cross-spawn ^3.1.0
 examples/universal-app/package-lock.json,path-scurry,3.0.0,4.1.6,3.0.3 4.1.6,Consumer ranges: glob ^3.0.0; glob ^4.1.6
 examples/universal-app/package-lock.json,pe-library,0.4.1,2.0.3,0.4.1,Consumer ranges: resedit ^0.4.1
 examples/universal-app/package-lock.json,pend,1.2.0,1.2.0,1.2.0,current
@@ -754,7 +754,7 @@ examples/universal-app/package-lock.json,pkijs,3.4.1,4.0.1,3.4.3,Consumer ranges
 examples/universal-app/package-lock.json,plist,3.1.0 3.1.1,6.0.2,3.1.0 3.1.1,Consumer ranges: @capacitor/cli ^3.1.0; @electron/osx-sign ^3.0.5; @electron/universal ^3.1.0; app-builder-lib 3.1.0; native-run ^3.1.0; simple-plist ^3.0.5
 examples/universal-app/package-lock.json,postcss,8.5.26,8.5.35,8.5.35,current
 examples/universal-app/package-lock.json,postject,1.0.0-alpha.6,1.0.0-alpha.6,1.0.0-alpha.6,current
-examples/universal-app/package-lock.json,proc-log,6.1.0,7.0.0,6.1.0,Consumer ranges: node-gyp ^6.0.0
+examples/universal-app/package-lock.json,proc-log,6.1.0,7.0.0,7.0.0,current
 examples/universal-app/package-lock.json,process-nextick-args,2.0.1,2.0.1,2.0.1,current
 examples/universal-app/package-lock.json,progress,2.0.3,2.0.3,2.0.3,current
 examples/universal-app/package-lock.json,promise-retry,2.0.1,2.0.1,2.0.1,current
@@ -768,7 +768,7 @@ examples/universal-app/package-lock.json,react,18.3.1,19.3.1,19.3.1,current
 examples/universal-app/package-lock.json,react-dom,18.3.1,19.3.1,19.3.1,current
 examples/universal-app/package-lock.json,react-refresh,0.17.0,0.19.0,,removed from graph
 examples/universal-app/package-lock.json,read-binary-file-arch,1.0.6,1.0.6,1.0.6,current
-examples/universal-app/package-lock.json,readable-stream,2.3.8 3.6.2,4.8.0,2.3.8 3.6.2,Consumer ranges: archiver ^4.0.0; archiver-utils ^4.0.0; compress-commons ^4.0.0; crc32-stream ^4.0.0; duplexer2 ^2.0.2; lazystream ^2.0.5; through2 3; zip-stream ^4.0.0
+examples/universal-app/package-lock.json,readable-stream,2.3.8 3.6.2,4.8.0,2.3.8 3.6.2,Consumer ranges: duplexer2 ^2.0.2; through2 3
 examples/universal-app/package-lock.json,require-directory,2.1.1,2.1.1,2.1.1,current
 examples/universal-app/package-lock.json,require-from-string,2.0.2,2.0.2,2.0.2,current
 examples/universal-app/package-lock.json,resedit,1.7.2,3.1.1,1.7.2,Consumer ranges: app-builder-lib ^1.7.0
@@ -782,14 +782,14 @@ examples/universal-app/package-lock.json,safe-buffer,5.1.2 5.2.1,5.2.1,5.1.2 5.2
 examples/universal-app/package-lock.json,sanitize-filename,1.6.4,1.6.5,1.6.5,current
 examples/universal-app/package-lock.json,sax,1.1.4 1.6.1,2.0.0,1.1.4 1.8.1,Consumer ranges: builder-util-runtime ^1.2.4; elementtree 1.1.4; xml2js >=0.6.0
 examples/universal-app/package-lock.json,scheduler,0.23.2,0.28.0,0.28.0,current
-examples/universal-app/package-lock.json,semver,5.7.3 6.3.2 7.8.6,7.8.6,5.7.3 6.3.2 7.8.6,Consumer ranges: @capacitor/cli ^7.6.3; @changesets/apply-release-plan ^7.8.1; @changesets/assemble-release-plan ^7.8.1; @changesets/cli ^7.8.1; @changesets/get-dependents-graph ^7.8.1; @electron/get ^6.2.0; @electron/get ^7.6.3; @peggyjs/from-mem 7.7.4; app-builder-lib ~7.7.3; global-agent ^7.3.5; node-abi ^7.6.3; node-api-version ^7.3.5; node-gyp ^7.3.5; simple-update-notifier ^7.5.3; tiny-async-pool ^5.5.0
+examples/universal-app/package-lock.json,semver,5.7.3 6.3.2 7.8.6,7.8.6,5.7.3 6.3.2 7.8.6,Consumer ranges: @capacitor/cli ^7.6.3; @electron/get ^6.2.0; @electron/get ^7.6.3; app-builder-lib ~7.7.3; global-agent ^7.3.5; node-abi ^7.6.3; node-api-version ^7.3.5; node-gyp ^7.3.5; simple-update-notifier ^7.5.3; tiny-async-pool ^5.5.0
 examples/universal-app/package-lock.json,serialize-error,8.1.0,13.1.0,8.1.0,Consumer ranges: global-agent ^8.1.0
 examples/universal-app/package-lock.json,shebang-command,2.0.0,2.0.0,2.0.0,current
 examples/universal-app/package-lock.json,shebang-regex,3.0.0,4.0.0,3.0.0,Consumer ranges: shebang-command ^3.0.0
-examples/universal-app/package-lock.json,signal-exit,3.0.7,4.1.0,3.0.7,Consumer ranges: @ionic/utils-process ^3.0.3; @ionic/utils-terminal ^3.0.3; execa ^4.1.0; proper-lockfile ^3.0.2
+examples/universal-app/package-lock.json,signal-exit,3.0.7,4.1.0,3.0.7,Consumer ranges: @ionic/utils-process ^3.0.3; @ionic/utils-terminal ^3.0.3; proper-lockfile ^3.0.2
 examples/universal-app/package-lock.json,simple-plist,,1.3.1,1.3.1,current
 examples/universal-app/package-lock.json,simple-update-notifier,2.0.0,2.0.0,2.0.0,current
-examples/universal-app/package-lock.json,sisteransi,1.0.5,2.0.1,1.0.5,Consumer ranges: @clack/core ^2.0.0; @clack/prompts ^2.0.0; prompts ^1.0.5
+examples/universal-app/package-lock.json,sisteransi,1.0.5,2.0.1,1.0.5,Consumer ranges: prompts ^1.0.5
 examples/universal-app/package-lock.json,slice-ansi,4.0.0,10.0.1,4.0.0,Consumer ranges: @ionic/utils-terminal ^4.0.0
 examples/universal-app/package-lock.json,source-map,0.6.1,0.8.0,0.6.1,Consumer ranges: source-map-support ^0.6.0
 examples/universal-app/package-lock.json,source-map-js,1.2.2,1.3.0,1.3.0,current
@@ -797,9 +797,9 @@ examples/universal-app/package-lock.json,source-map-support,0.5.21,0.5.21,0.5.21
 examples/universal-app/package-lock.json,split2,4.2.0,4.2.0,4.2.0,current
 examples/universal-app/package-lock.json,stat-mode,1.0.0,1.0.0,1.0.0,current
 examples/universal-app/package-lock.json,stream-buffers,,3.0.3,2.2.0,Consumer ranges: bplist-creator 2.2.x
-examples/universal-app/package-lock.json,string-width,4.2.3,9.0.0,4.2.3,Consumer ranges: @ionic/utils-terminal ^4.1.0; cliui ^4.2.0; cliui ^7.2.0; wrap-ansi ^4.1.0; wrap-ansi ^7.0.0; yargs ^4.2.3; yargs ^8.2.1
-examples/universal-app/package-lock.json,string_decoder,1.1.1 1.3.0,1.4.0,1.1.1 1.4.0,Consumer ranges: readable-stream ^1.1.1; readable-stream ^1.3.0; readable-stream ~1.1.1
-examples/universal-app/package-lock.json,strip-ansi,6.0.1,8.0.0,6.0.1,Consumer ranges: @ionic/utils-terminal ^6.0.0; cliui ^6.0.1; cliui ^7.1.0; string-width ^6.0.1; string-width ^7.1.0; string-width ^7.1.2; wrap-ansi ^6.0.0; wrap-ansi ^7.1.0
+examples/universal-app/package-lock.json,string-width,4.2.3,9.0.0,4.2.3,Consumer ranges: @ionic/utils-terminal ^4.1.0; cliui ^4.2.0; wrap-ansi ^4.1.0; yargs ^4.2.3
+examples/universal-app/package-lock.json,string_decoder,1.1.1 1.3.0,1.4.0,1.1.1 1.4.0,Consumer ranges: readable-stream ^1.1.1; readable-stream ~1.1.1
+examples/universal-app/package-lock.json,strip-ansi,6.0.1,8.0.0,6.0.1,Consumer ranges: @ionic/utils-terminal ^6.0.0; cliui ^6.0.1; string-width ^6.0.1; wrap-ansi ^6.0.0
 examples/universal-app/package-lock.json,sumchecker,3.0.1,3.0.1,3.0.1,current
 examples/universal-app/package-lock.json,supports-color,7.2.0,11.0.0,7.2.0,Consumer ranges: chalk ^7.1.0
 examples/universal-app/package-lock.json,tar,8.1.2,8.2.1,8.2.1,current
@@ -814,7 +814,7 @@ examples/universal-app/package-lock.json,tree-kill,1.2.2,1.2.2,1.2.2,current
 examples/universal-app/package-lock.json,truncate-utf8-bytes,1.0.2,1.0.2,1.0.2,current
 examples/universal-app/package-lock.json,tslib,2.8.1,2.9.1,2.9.1,current
 examples/universal-app/package-lock.json,type-fest,0.20.2,6.0.3,0.20.2,Consumer ranges: serialize-error ^0.20.2
-examples/universal-app/package-lock.json,undici,6.29.1 7.30.1,8.14.1,6.29.2 7.30.5,Consumer ranges: @actions/github ^6.23.0; @actions/http-client ^6.23.0; @electron/get ^7.24.4; node-gyp ^6.25.0
+examples/universal-app/package-lock.json,undici,6.29.1 7.30.1,8.14.1,7.30.5 8.14.1,Consumer ranges: @electron/get ^7.24.4; node-gyp ^8.4.1
 examples/universal-app/package-lock.json,undici-types,6.21.0 7.18.2,8.14.1,7.24.6 8.9.0,Consumer ranges: @types/node >=7.24.0 <7.24.7; @types/node ~8.9.0
 examples/universal-app/package-lock.json,universalify,0.1.2 2.0.1,2.0.1,0.1.2 2.0.1,Consumer ranges: fs-extra ^0.1.0; fs-extra ^2.0.0; jsonfile ^2.0.0
 examples/universal-app/package-lock.json,untildify,4.0.0,6.0.0,4.0.0,Consumer ranges: @ionic/utils-terminal ^4.0.0
@@ -824,16 +824,16 @@ examples/universal-app/package-lock.json,utf8-byte-length,1.0.5,1.0.5,1.0.5,curr
 examples/universal-app/package-lock.json,util-deprecate,1.0.2,1.0.2,1.0.2,current
 examples/universal-app/package-lock.json,vite,6.4.6,8.4.6,8.4.6,current
 examples/universal-app/package-lock.json,webcrypto-core,1.9.2,2.0.0,1.9.2,Consumer ranges: @peculiar/webcrypto ^1.9.2
-examples/universal-app/package-lock.json,which,2.0.2 5.0.0 6.0.1,7.0.0,2.0.2 5.0.0 6.0.1,Consumer ranges: app-builder-lib ^5.0.0; cross-spawn ^2.0.1; node-gyp ^6.0.0
-examples/universal-app/package-lock.json,wrap-ansi,7.0.0,11.0.0,7.0.0,Consumer ranges: @ionic/utils-terminal ^7.0.0; cliui ^7.0.0; cliui ^9.0.0
+examples/universal-app/package-lock.json,which,2.0.2 5.0.0 6.0.1,7.0.0,2.0.2 5.0.0 7.0.0,Consumer ranges: app-builder-lib ^5.0.0; cross-spawn ^2.0.1; node-gyp ^7.0.0
+examples/universal-app/package-lock.json,wrap-ansi,7.0.0,11.0.0,7.0.0,Consumer ranges: @ionic/utils-terminal ^7.0.0; cliui ^7.0.0
 examples/universal-app/package-lock.json,wrappy,1.0.2,1.0.2,1.0.2,current
 examples/universal-app/package-lock.json,xcode,,4.0.0,4.0.0,current
 examples/universal-app/package-lock.json,xml2js,0.6.2,0.6.2,0.6.2,current
 examples/universal-app/package-lock.json,xmlbuilder,11.0.1 15.1.1,15.1.1,11.0.1 15.1.1,Consumer ranges: plist ^15.1.1; xml2js ~11.0.0
 examples/universal-app/package-lock.json,y18n,5.0.8,6.0.0,5.0.8,Consumer ranges: yargs ^5.0.5
 examples/universal-app/package-lock.json,yallist,3.1.1 4.0.0,5.0.0,4.0.0,Consumer ranges: lru-cache ^4.0.0
-examples/universal-app/package-lock.json,yargs,17.7.3,18.2.1,17.7.3,Consumer ranges: electron-builder ^17.6.2; lino-arguments ^18.2.0
-examples/universal-app/package-lock.json,yargs-parser,21.1.1,22.0.1,21.1.1,Consumer ranges: yargs ^21.1.1; yargs ^22.0.0
+examples/universal-app/package-lock.json,yargs,17.7.3,18.2.1,17.7.3,Consumer ranges: electron-builder ^17.6.2
+examples/universal-app/package-lock.json,yargs-parser,21.1.1,22.0.1,21.1.1,Consumer ranges: yargs ^21.1.1
 examples/universal-app/package-lock.json,yauzl,2.10.0,3.4.0,2.10.0,Consumer ranges: native-run ^2.10.0
 examples/universal-app/package-lock.json,yocto-queue,0.1.0,1.2.2,0.1.0,Consumer ranges: p-limit ^0.1.0
 .github/actions/artifact-transport/package-lock.json,@actions/artifact,6.3.1,6.3.1,6.3.1,current
@@ -871,7 +871,7 @@ examples/universal-app/package-lock.json,yocto-queue,0.1.0,1.2.2,0.1.0,Consumer 
 .github/actions/artifact-transport/package-lock.json,@octokit/types,16.0.0 17.0.0 18.0.0,19.0.0,16.0.0 17.0.0 18.0.0,Consumer ranges: @octokit/core ^18.0.0; @octokit/endpoint ^18.0.0; @octokit/graphql ^18.0.0; @octokit/plugin-paginate-rest ^16.0.0; @octokit/plugin-rest-endpoint-methods ^16.0.0; @octokit/plugin-retry ^17.0.0; @octokit/request ^18.0.0; @octokit/request-error ^18.0.0
 .github/actions/artifact-transport/package-lock.json,@protobuf-ts/runtime,2.11.1,2.11.1,2.11.1,current
 .github/actions/artifact-transport/package-lock.json,@protobuf-ts/runtime-rpc,2.11.1,2.11.1,2.11.1,current
-.github/actions/artifact-transport/package-lock.json,@types/node,25.9.9,26.6.12,25.9.13,Consumer ranges: @types/cacheable-request *; @types/fs-extra *; @types/keyv *; @types/responselike *; apache-arrow ^25.2.0; electron ^24.9.0; vite ^20.19.0 || >=22.12.0
+.github/actions/artifact-transport/package-lock.json,@types/node,25.9.9,26.6.12,25.9.13,Consumer ranges: apache-arrow ^25.2.0
 .github/actions/artifact-transport/package-lock.json,@typespec/ts-http-runtime,0.3.9,0.3.11,0.3.11,current
 .github/actions/artifact-transport/package-lock.json,@zip.js/zip.js,2.24.0,2.29.0,2.29.0,current
 .github/actions/artifact-transport/package-lock.json,abort-controller,3.0.0,3.0.0,3.0.0,current
@@ -897,7 +897,7 @@ examples/universal-app/package-lock.json,yocto-queue,0.1.0,1.2.2,0.1.0,Consumer 
 .github/actions/artifact-transport/package-lock.json,before-after-hook,4.0.0,4.0.0,4.0.0,current
 .github/actions/artifact-transport/package-lock.json,binary,0.3.0,0.3.0,,removed from graph
 .github/actions/artifact-transport/package-lock.json,bottleneck,2.19.5,2.19.5,2.19.5,current
-.github/actions/artifact-transport/package-lock.json,brace-expansion,2.1.7 5.0.12,5.1.6,2.1.8 5.1.6,Consumer ranges: minimatch ^1.1.7; minimatch ^2.0.1; minimatch ^5.1.6
+.github/actions/artifact-transport/package-lock.json,brace-expansion,2.1.7 5.0.12,5.1.6,2.1.8 5.1.6,Consumer ranges: minimatch ^2.0.1; minimatch ^5.1.6
 .github/actions/artifact-transport/package-lock.json,buffer,6.0.3,6.0.3,6.0.3,current
 .github/actions/artifact-transport/package-lock.json,buffer-crc32,1.0.0,1.0.0,1.0.0,current
 .github/actions/artifact-transport/package-lock.json,buffers,0.1.1,0.1.1,,removed from graph
@@ -949,8 +949,8 @@ examples/universal-app/package-lock.json,yocto-queue,0.1.0,1.2.2,0.1.0,Consumer 
 .github/actions/artifact-transport/package-lock.json,has-symbols,1.1.0,1.1.0,,removed from graph
 .github/actions/artifact-transport/package-lock.json,has-tostringtag,1.0.2,1.0.2,,removed from graph
 .github/actions/artifact-transport/package-lock.json,hasown,2.0.4,2.0.4,,removed from graph
-.github/actions/artifact-transport/package-lock.json,http-proxy-agent,7.0.2,9.1.1,7.0.2,Consumer ranges: @typespec/ts-http-runtime ^7.0.0; builder-util ^7.0.0
-.github/actions/artifact-transport/package-lock.json,https-proxy-agent,7.0.6,9.1.1,7.0.6,Consumer ranges: @typespec/ts-http-runtime ^7.0.0; builder-util ^7.0.0
+.github/actions/artifact-transport/package-lock.json,http-proxy-agent,7.0.2,9.1.1,7.0.2,Consumer ranges: @typespec/ts-http-runtime ^7.0.0
+.github/actions/artifact-transport/package-lock.json,https-proxy-agent,7.0.6,9.1.1,7.0.6,Consumer ranges: @typespec/ts-http-runtime ^7.0.0
 .github/actions/artifact-transport/package-lock.json,ieee754,1.2.1,1.2.1,1.2.1,current
 .github/actions/artifact-transport/package-lock.json,inherits,2.0.4,2.0.4,2.0.4,current
 .github/actions/artifact-transport/package-lock.json,internal-slot,1.1.0,1.1.0,,removed from graph
@@ -970,7 +970,7 @@ examples/universal-app/package-lock.json,yocto-queue,0.1.0,1.2.2,0.1.0,Consumer 
 .github/actions/artifact-transport/package-lock.json,is-regex,1.2.1,1.2.1,,removed from graph
 .github/actions/artifact-transport/package-lock.json,is-set,2.0.3,2.0.3,,removed from graph
 .github/actions/artifact-transport/package-lock.json,is-shared-array-buffer,1.0.4,1.0.4,,removed from graph
-.github/actions/artifact-transport/package-lock.json,is-stream,2.0.1,4.0.1,2.0.1,Consumer ranges: archiver-utils ^2.0.1; compress-commons ^2.0.1; execa ^4.0.1; get-stream ^4.0.1
+.github/actions/artifact-transport/package-lock.json,is-stream,2.0.1,4.0.1,2.0.1,Consumer ranges: archiver-utils ^2.0.1; compress-commons ^2.0.1
 .github/actions/artifact-transport/package-lock.json,is-string,1.1.1,1.1.1,,removed from graph
 .github/actions/artifact-transport/package-lock.json,is-symbol,1.1.1,1.1.1,,removed from graph
 .github/actions/artifact-transport/package-lock.json,is-typed-array,1.1.15,1.1.15,,removed from graph
@@ -985,7 +985,7 @@ examples/universal-app/package-lock.json,yocto-queue,0.1.0,1.2.2,0.1.0,Consumer 
 .github/actions/artifact-transport/package-lock.json,lodash,4.18.1,4.18.1,4.18.1,current
 .github/actions/artifact-transport/package-lock.json,lru-cache,11.5.3,11.6.8,,removed from graph
 .github/actions/artifact-transport/package-lock.json,math-intrinsics,1.1.0,1.1.0,,removed from graph
-.github/actions/artifact-transport/package-lock.json,minimatch,11.0.10 5.1.9,11.0.27,11.0.27 5.1.9,Consumer ranges: .github/actions/artifact-transport/package-lock.json 11.0.27; @electron/asar ^11.0.1; @electron/universal ^9.0.3; @eslint/config-array ^11.0.5; app-builder-lib ^10.2.5; dir-compare ^3.0.5; eslint ^11.0.5; filelist ^5.0.1; glob ^11.0.27; glob ^11.0.8; readdir-glob ^5.1.0
+.github/actions/artifact-transport/package-lock.json,minimatch,11.0.10 5.1.9,11.0.27,11.0.27 5.1.9,Consumer ranges: .github/actions/artifact-transport/package-lock.json 11.0.27; glob ^11.0.27; readdir-glob ^5.1.0
 .github/actions/artifact-transport/package-lock.json,minimist,1.2.8,1.2.8,,removed from graph
 .github/actions/artifact-transport/package-lock.json,minipass,7.1.3,7.1.3,,removed from graph
 .github/actions/artifact-transport/package-lock.json,mkdirp,0.5.6,3.0.1,,removed from graph
@@ -1000,7 +1000,7 @@ examples/universal-app/package-lock.json,yocto-queue,0.1.0,1.2.2,0.1.0,Consumer 
 .github/actions/artifact-transport/package-lock.json,possible-typed-array-names,1.1.0,1.1.0,,removed from graph
 .github/actions/artifact-transport/package-lock.json,process,0.11.10,0.11.10,0.11.10,current
 .github/actions/artifact-transport/package-lock.json,process-nextick-args,2.0.1,2.0.1,2.0.1,current
-.github/actions/artifact-transport/package-lock.json,readable-stream,2.3.8 4.8.0,4.8.0,2.3.8 4.8.0,Consumer ranges: archiver ^4.0.0; archiver-utils ^4.0.0; compress-commons ^4.0.0; crc32-stream ^4.0.0; duplexer2 ^2.0.2; lazystream ^2.0.5; through2 3; zip-stream ^4.0.0
+.github/actions/artifact-transport/package-lock.json,readable-stream,2.3.8 4.8.0,4.8.0,2.3.8 4.8.0,Consumer ranges: archiver ^4.0.0; archiver-utils ^4.0.0; compress-commons ^4.0.0; crc32-stream ^4.0.0; lazystream ^2.0.5; zip-stream ^4.0.0
 .github/actions/artifact-transport/package-lock.json,readdir-glob,1.1.3,4.0.1,1.1.3,Consumer ranges: archiver ^1.1.2
 .github/actions/artifact-transport/package-lock.json,reflect.getprototypeof,1.0.10,1.0.10,,removed from graph
 .github/actions/artifact-transport/package-lock.json,regexp.prototype.flags,1.5.4,1.5.4,,removed from graph
@@ -1020,7 +1020,7 @@ examples/universal-app/package-lock.json,yocto-queue,0.1.0,1.2.2,0.1.0,Consumer 
 .github/actions/artifact-transport/package-lock.json,string.prototype.trim,1.2.11,1.2.11,,removed from graph
 .github/actions/artifact-transport/package-lock.json,string.prototype.trimend,1.0.10,1.0.10,,removed from graph
 .github/actions/artifact-transport/package-lock.json,string.prototype.trimstart,1.0.8,1.0.8,,removed from graph
-.github/actions/artifact-transport/package-lock.json,string_decoder,1.1.1 1.3.0,1.4.0,1.1.1 1.4.0,Consumer ranges: readable-stream ^1.1.1; readable-stream ^1.3.0; readable-stream ~1.1.1
+.github/actions/artifact-transport/package-lock.json,string_decoder,1.1.1 1.3.0,1.4.0,1.1.1 1.4.0,Consumer ranges: readable-stream ^1.3.0; readable-stream ~1.1.1
 .github/actions/artifact-transport/package-lock.json,strnum,2.5.1,2.5.1,2.5.1,current
 .github/actions/artifact-transport/package-lock.json,tar-stream,3.2.2,3.3.0,3.3.0,current
 .github/actions/artifact-transport/package-lock.json,teex,1.0.1,1.0.1,1.0.1,current
@@ -1034,8 +1034,8 @@ examples/universal-app/package-lock.json,yocto-queue,0.1.0,1.2.2,0.1.0,Consumer 
 .github/actions/artifact-transport/package-lock.json,typed-array-length,1.0.8,1.0.8,,removed from graph
 .github/actions/artifact-transport/package-lock.json,typedarray.prototype.slice,1.0.6,1.0.6,,removed from graph
 .github/actions/artifact-transport/package-lock.json,unbox-primitive,1.1.0,1.1.0,,removed from graph
-.github/actions/artifact-transport/package-lock.json,undici,6.29.1,8.14.1,6.29.2,Consumer ranges: @actions/github ^6.23.0; @actions/http-client ^6.23.0; @electron/get ^7.24.4; node-gyp ^6.25.0
-.github/actions/artifact-transport/package-lock.json,undici-types,7.24.6,8.14.1,7.24.6,Consumer ranges: @types/node >=7.24.0 <7.24.7; @types/node ~8.9.0
+.github/actions/artifact-transport/package-lock.json,undici,6.29.1,8.14.1,6.29.2,Consumer ranges: @actions/github ^6.23.0; @actions/http-client ^6.23.0
+.github/actions/artifact-transport/package-lock.json,undici-types,7.24.6,8.14.1,7.24.6,Consumer ranges: @types/node >=7.24.0 <7.24.7
 .github/actions/artifact-transport/package-lock.json,universal-user-agent,7.0.3,7.0.3,7.0.3,current
 .github/actions/artifact-transport/package-lock.json,unzip-stream,0.3.4,0.4.0,0.4.0,current
 .github/actions/artifact-transport/package-lock.json,util-deprecate,1.0.2,1.0.2,1.0.2,current
