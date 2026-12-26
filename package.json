@@ -121,7 +121,7 @@
     "cross-spawn": "^7.1.2"
   },
   "dependencies": {
-    "@link-foundation/link-cli-client": "0.5.0",
+    "@link-foundation/link-cli-client": "0.5.1",
     "@link-foundation/ui-core": "0.1.0",
     "@link-foundation/ui-dom": "0.1.0",
     "links-notation": "0.27.1",
