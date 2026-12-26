@@ -3,22 +3,20 @@
 ## Archive adapter inventory
 
 The scoped `tar` override uses patched tar 8.2.1 instead of vulnerable tar 7.
-The native adapter in `tar/index.cjs` supports every call in the locked consumers:
+Only electron-builder uses the file adapter in `tar/index.cjs`. The other consumers use tar 8 directly.
 
 | Consumer                                        | Supported contract                                                                                   | Verification                                                                                                                    |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Capacitor templates and Swift package templates | Promise-based file extraction with `file` and `cwd`                                                  | The probe invokes Capacitor's actual `extractTemplate` and checks binary bytes.                                                 |
 | electron-builder archives and downloaded tools  | Promise-based creation (`file`, `cwd`, `portable`, `prefix`) and extraction (`file`, `cwd`, `strip`) | Gzip roundtrip with prefixed paths and stripped extraction.                                                                     |
-| node-gyp header downloads                       | File or Node writable extraction with `cwd`, `strip`, `filter`, `onwarn`                             | Both call shapes, filtered binary headers, backpressure, finish after disk writes, malformed archives and upstream read errors. |
+| node-gyp header downloads                       | File or async iterable extraction with `cwd`, `strip`, `filter`, `onwarn`                            | Both call shapes, filtered binary headers, backpressure, finish after disk writes, malformed archives and upstream read errors. |
 
-The stream adapter passes a bounded web stream to tar 8 and propagates completion
-and errors to the Node pipeline. Tar 8 owns parsing, decompression and filesystem
-security. There is no copied tar 7 parser. This is not a general tar 7 replacement:
-callbacks, synchronous calls, other exports and unreviewed options are unsupported
-and fail explicitly. `gzip` creation and strict extraction are also supported for
-the regression fixtures. No inventoried consumer behavior is missing or carried.
-Capacitor 9 now uses tar 8 directly. Remove the adapter when both remaining consumers adopt tar 8 themselves; re-inventory
-call sites before upgrading them.
+[node-gyp 13.2](https://github.com/nodejs/node-gyp/releases/tag/v13.2.0)
+handles streamed header extraction and drains the download for checksumming.
+Scope that upgrade to @electron/rebuild until it updates its node-gyp range.
+Capacitor 9 also uses tar 8 directly. The builder adapter limits the API to
+reviewed asynchronous file options and refuses unsupported calls. Remove it
+when electron-builder adopts tar 8. Recheck the call sites on upgrades.
 
 `scripts/check-tar-compat.mjs` runs inside the existing desktop compatibility
 probe in CI. It uses finite local files and no downloads or native compilation.

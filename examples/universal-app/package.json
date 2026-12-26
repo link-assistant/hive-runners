@@ -76,8 +76,8 @@
     "app-builder-lib": {
       "tar": "file:../../compat/tar"
     },
-    "node-gyp": {
-      "tar": "file:../../compat/tar"
+    "@electron/rebuild": {
+      "node-gyp": "13.2.0"
     },
     "semver@7": "7.8.6",
     "semver@6": "6.3.2",
