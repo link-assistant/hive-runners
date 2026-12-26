@@ -65,7 +65,7 @@ describe('workflow linting job', () => {
 
   // zizmor-action resolves the version from a static table shipped inside
   // the action, and `latest` there is frozen at the version current when
-  // the action was tagged (v0.6.4 -> zizmor 1.30.1). Naming the version
+  // the action was tagged (v0.9.2 -> zizmor 1.33.1). Naming the version
   // keeps the analyser that reproduces a CI finding pinned in the diff.
   it('pins the zizmor version the action installs', () => {
     const zizmorStep = workflowsWorkflow.slice(
@@ -213,8 +213,8 @@ describe('reproducible workflow tooling and runner policy', () => {
     );
     expect(versions.length).toBe(2);
     expect(versions).toEqual([version, version]);
-    expect(workflowsWorkflow).toContain('zizmorcore/zizmor-action@v0.6.4');
-    expect(['1.30.0', '1.30.1']).toContain(version);
+    expect(workflowsWorkflow).toContain('zizmorcore/zizmor-action@v0.9.2');
+    expect(version).toBe('1.33.1');
   });
   it('pins Secretlint with its built-in recommended preset', () => {
     expect(releaseWorkflow.match(/-p secretlint@(\d+\.\d+\.\d+)/)?.[1]).toBe(
