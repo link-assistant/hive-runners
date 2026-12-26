@@ -276,8 +276,8 @@ would remove an advisory, the run stays green and keeps reporting it.
 
 Every dependency with an install script needs an explicit `allowScripts`
 decision in its owning package manifest. Approvals pin the exact locked version
-(`"esbuild@0.25.12": true`); denials name the package (`"node-pty": false`).
-Vite's esbuild binary, macOS fsevents and the Electron installer are approved.
+(`"fsevents@2.3.3": true`); denials name the package (`"node-pty": false`).
+macOS fsevents and the Electron Windows installer are approved.
 The optional node-pty adapter is denied because the pipeline scripts only use
 command-stream's ordinary process API; this keeps the default behavior without
 silently enabling a native compilation. Review new versions before approving

@@ -17,7 +17,7 @@ security. There is no copied tar 7 parser. This is not a general tar 7 replaceme
 callbacks, synchronous calls, other exports and unreviewed options are unsupported
 and fail explicitly. `gzip` creation and strict extraction are also supported for
 the regression fixtures. No inventoried consumer behavior is missing or carried.
-Remove the adapter when all three consumers adopt tar 8 themselves; re-inventory
+Capacitor 9 now uses tar 8 directly. Remove the adapter when both remaining consumers adopt tar 8 themselves; re-inventory
 call sites before upgrading them.
 
 `scripts/check-tar-compat.mjs` runs inside the existing desktop compatibility
@@ -64,4 +64,4 @@ no deprecated dependency.
 
 Sources: [ASAR releases](https://github.com/electron/asar/releases),
 [temp cleanup implementation](https://github.com/bruce/node-temp/blob/master/lib/temp.js),
-[Node removal API](https://nodejs.org/docs/latest-v24.x/api/fs.html#fsrmpath-options-callback).
+[Node removal API](https://nodejs.org/docs/latest-v26.x/api/fs.html#fsrmpath-options-callback).

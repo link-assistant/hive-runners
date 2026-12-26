@@ -157,7 +157,9 @@ function failUnsupportedNpmVersion(npmVersion) {
   console.error(
     `ERROR: Could not update npm to >= ${NPM_MIN_VERSION} for OIDC trusted publishing.`
   );
-  console.error(`Current npm version ${npmVersion} is below the release toolchain minimum.`);
+  console.error(
+    `Current npm version ${npmVersion} is below the release toolchain minimum.`
+  );
   console.error('See: https://github.com/actions/runner-images/issues/13883');
   process.exit(1);
 }
