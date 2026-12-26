@@ -4,7 +4,7 @@ The local controller registers one ephemeral worker for each admitted queue slot
 
 ## Install, configure and start
 
-Install Node.js 24, Docker in Linux-container mode and the Hive Runners package. Choose a Docker context connected to the intended engine. On Docker Desktop, identify the host filesystem holding its disk image in the Docker Desktop settings. On Linux Engine, use the filesystem holding the Docker data root. The controller measures the host and engine independently. If the engine runs remotely or in a VM, include a trusted probe for the host that actually backs the VM or engine data, in addition to the controller's own machine.
+Install Node.js 26.15.1, Docker in Linux-container mode and the Hive Runners package. Choose a Docker context connected to the intended engine. On Docker Desktop, identify the host filesystem holding its disk image in the Docker Desktop settings. On Linux Engine, use the filesystem holding the Docker data root. The controller measures the host and engine independently. If the engine runs remotely or in a VM, include a trusted probe for the host that actually backs the VM or engine data, in addition to the controller's own machine.
 
 ```sh
 npm install -g @link-assistant/hive-runners

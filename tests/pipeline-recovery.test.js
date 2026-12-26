@@ -30,7 +30,7 @@ it('keeps individual Actions updates and isolates the pinned pedantic audit', ()
   assert.match(step.run, /python3 -m venv "\$RUNNER_TEMP\/zizmor-venv"/);
   assert.match(
     step.run,
-    /"\$RUNNER_TEMP\/zizmor-venv\/bin\/pip" install .*zizmor==1\.30\.1/
+    /"\$RUNNER_TEMP\/zizmor-venv\/bin\/pip" install .*zizmor==1\.33\.1/
   );
   assert.match(step.run, /"\$RUNNER_TEMP\/zizmor-venv\/bin\/zizmor" --config/);
 });

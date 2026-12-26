@@ -41,10 +41,10 @@ classify() {
     else
       echo retry
     fi
-  elif printf '%s' "$response" | grep -qi 'rate limit'; then
+  elif grep -qi 'rate limit' <<<"$response"; then
     echo retry
-  elif printf '%s' "$response" | grep -q '(HTTP 403)'; then
-    if printf '%s' "$response" | grep -qiE 'dependency graph.{0,30}(disabled|not enabled)'; then
+  elif grep -q '(HTTP 403)' <<<"$response"; then
+    if grep -qiE 'dependency graph.{0,30}(disabled|not enabled)' <<<"$response"; then
       echo disabled
     else
       echo unavailable

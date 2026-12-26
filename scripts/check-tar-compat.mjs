@@ -22,7 +22,20 @@ const require = createRequire(
 const consumerTar = (name) => createRequire(require.resolve(name))('tar');
 const builder = consumerTar('app-builder-lib');
 const capacitor = consumerTar('@capacitor/cli');
-const gyp = consumerTar('node-gyp');
+const rebuild = createRequire(require.resolve('@electron/rebuild'));
+const gyp = createRequire(rebuild.resolve('node-gyp'))('tar');
+// Match node-gyp's download path. The checksum covers even trailing bytes.
+function extractHeaders(options) {
+  return async (source) => {
+    await gyp.extract({
+      ...options,
+      input: source.iterator({ destroyOnReturn: false }),
+    });
+    for await (const chunk of source) {
+      assert.ok(Buffer.isBuffer(chunk));
+    }
+  };
+}
 await assertContained(builder.extract);
 const root = await mkdtemp(join(tmpdir(), 'tar-compat-'));
 try {
@@ -60,7 +73,7 @@ try {
     if (streamed) {
       await pipeline(
         createReadStream(file, { highWaterMark: 64 }),
-        gyp.extract(options)
+        extractHeaders(options)
       );
     } else {
       await gyp.extract({ ...options, file });
@@ -73,12 +86,12 @@ try {
   await writeFile(broken, Buffer.alloc(512, 255));
   await assert.rejects(capacitor.extract({ file: broken, cwd: template }));
   await assert.rejects(
-    pipeline(createReadStream(broken), gyp.extract({ cwd: template }))
+    pipeline(createReadStream(broken), extractHeaders({ cwd: template }))
   );
   await assert.rejects(
     pipeline(
       createReadStream(join(root, 'missing')),
-      gyp.extract({ cwd: template })
+      extractHeaders({ cwd: template })
     ),
     { code: 'ENOENT' }
   );

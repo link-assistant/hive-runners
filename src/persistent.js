@@ -224,7 +224,7 @@ function persistentGitlabSettings(pool, platform) {
             }
           : {}),
         runnerImage: match(
-          pool.runnerImage ?? 'alpine:3.23',
+          pool.runnerImage ?? 'alpine:3.25.1',
           /^[a-z0-9][a-zA-Z0-9./:_@-]{0,254}$/,
           'job image'
         ),

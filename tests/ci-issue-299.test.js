@@ -50,7 +50,7 @@ describe('issue 299 workflow regressions', () => {
   it('runs the pinned ShellCheck in a venv over scripts and hooks', () => {
     const command = workflow('workflows').jobs.shellcheck.steps.at(-1).run;
     assert.match(command, /python3 -m venv/);
-    assert.match(command, /shellcheck-py==0\.11\.0\.1/);
+    assert.match(command, /shellcheck-py==0\.12\.0\.1/);
     assert.match(command, /git ls-files -z '\*\.sh' '\.husky\/\*'/);
     assert.match(
       command,
@@ -87,7 +87,7 @@ describe('issue 299 workflow regressions', () => {
   it('runs secrets with pinned packages and checks tarball size on PRs', () => {
     const steps = workflow('release').jobs.lint.steps;
     const scan = steps.find((step) => step.name === 'Check for secrets');
-    assert.match(scan.run, /secretlint@14\.0\.0/);
+    assert.match(scan.run, /secretlint@15\.3\.0/);
     assert.match(scan.run, /node scripts\/check-secrets.mjs/);
     const gate = steps.find(
       (step) => step.run === 'node scripts/check-npm-tarball-size.mjs'

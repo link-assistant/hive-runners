@@ -3,7 +3,7 @@ stages: [verify]
 private-build:
   stage: verify
   tags: [gitlab-build]
-  image: alpine:3.23
+  image: alpine:3.25.1
   script:
     - uname -m
 

@@ -8,7 +8,45 @@ updates:
       interval: weekly
   - package-ecosystem: npm
     directories:
-      ['/', '/examples/universal-app', '/.github/actions/artifact-transport']
+      - /
+      - /examples/universal-app
+      - /examples/universal-app/compat/tar
+      - /examples/universal-app/compat/temp-rimraf
+      - /.github/actions/artifact-transport
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /examples/hive-runners/local
+      - /examples/javascript-first
+      - /experiments/local-workers
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    directory: /
+    cooldown:
+      default-days: 7
+    schedule:
+      interval: weekly
+  - package-ecosystem: helm
+    directory: /charts/hive-runners
     cooldown:
       default-days: 7
     schedule:

@@ -6,7 +6,7 @@ The same control plane can sell prepaid runner minutes, sell spare fleet quota, 
 
 ## Quick Start
 
-Use Node.js 24 or newer and clone this repository to try the CLI.
+Use Node.js 26.15.1 or newer and clone this repository to try the CLI.
 
 ```bash
 npm ci

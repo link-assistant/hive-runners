@@ -17,7 +17,7 @@ services:
       - ALL
     stop_grace_period: 2m
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     profiles: [monitoring]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -33,7 +33,7 @@ services:
       - no-new-privileges:true
     cap_drop: [ALL]
   grafana:
-    image: grafana/grafana:13.3.1
+    image: grafana/grafana:13.4.1
     profiles: [monitoring]
     environment:
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
